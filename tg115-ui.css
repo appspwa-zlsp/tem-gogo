@@ -74,3 +74,13 @@
 #tg75-battle-panel .tg121-performance{padding:14px;border:1px solid var(--tg-border,#654482);border-radius:14px;display:grid;gap:8px}
 #tg75-battle-panel .tg121-performance h3{margin:0;font-size:clamp(1.2rem,3vw,1.8rem)}
 #tg75-battle-panel .tg121-stage-link{min-height:44px}
+
+/* C120.21 — preserve the approved visual language; compact the guided workflow. */
+#tg75-battle-panel .tg120-device-card[hidden]{display:none!important}
+#tg75-battle-panel .tg120-device-card:has(.tg120-device-settings){padding:8px 12px}
+#tg75-battle-panel .tg120-device-settings>summary{cursor:pointer;font-weight:700;line-height:1.4}
+#tg75-battle-panel .tg120-device-options{display:grid;gap:8px;margin-top:10px}
+#tg75-battle-panel .tg121-secondary>.tg121-actions,#tg75-battle-panel .tg121-secondary>div{min-width:0;max-width:100%}
+#tg75-battle-panel .tg121-secondary[open]>summary{margin-bottom:10px}
+#tg75-battle-panel .tg121-secondary button{margin:3px 0}
+#tg75-battle-panel .tg121-secondary .tg74-music-row{min-width:0}
