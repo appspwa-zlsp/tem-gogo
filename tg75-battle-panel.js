@@ -548,7 +548,7 @@ function tg121Playlist(){
  return tg121H('3 · Hits dos duelos','Esta lista é usada nos confrontos. Cada cantor escolhe seu hit individual em Meu canto.')+tg121Diva(ready?'Os hits dos duelos estão prontos!':'Monte uma lista para os sorteios dos duelos.')
  +'<div class="tg121-counts"><div><b>'+available+'</b><small>Disponíveis</small></div><div><b>'+min+'</b><small>Mínimo</small></div></div>'
  +(ready?tg121Next('Continuar · Conferir o show','review_ready',{},'local'):'')
- +(musicEdit()&&n>=2?(!ready?tg121Next('Montar lista sugerida','music_suggest',{},'local'):'')+tg121Details('Montar outra seleção',btn('Lista sugerida','music_suggest',{},'local')+(musicFavoritesReady&&musicFavorites.size?btn('Usar minhas favoritas','music_suggest',{favorites:true},'local'):'')):'')
+ +(musicEdit()&&n>=2?(!ready?tg121Next('Montar lista sugerida','music_suggest',{},'local'):'')+tg121Details('Outras opções de seleção',(ready?btn('Lista sugerida','music_suggest',{},'local'):'')+(musicFavoritesReady&&musicFavorites.size?btn('Usar minhas favoritas','music_suggest',{favorites:true},'local'):'')):'')
  +tg121Details('Minha lista · '+music.tracks.length,music.tracks.map(t=>'<div class="tg121-row"><strong>'+esc(t.title)+'</strong>'+(!t.available?'<small>Indisponível</small>':'')+(musicEdit()?btn('Remover','music_remove',{video_id:t.video_id},'local'):'')+'</div>').join(''))
  +tg121Details('Escolher músicas manualmente',musicPicker('add'))+(!ready?empty(playlistProgress()):'')+stepButton('← Voltar ao camarim','elenco');
 }
@@ -574,12 +574,12 @@ function tg121Performance(m,displayOnly=false){
  else if(m.state==='result_pending'&&binding?.state==='captured')primary=tg121Next('Abrir votação','open_vote',{...F(),match_id:m.id,_attempt:m.attempt_no,_binding:binding.id});
  else if(m.state==='singing'&&binding?.state==='bound')primary=tg121Next('Confirmar avaliação após o canto','capture_performance',{binding_id:binding.id,_match:m.id,_attempt:m.attempt_no},'execute',!!live);
  else if(m.state==='ready'&&!z)primary=tg121Next(m.kind==='qualifier'?'Confirmar hit individual':'Sortear o hit','music_resolve',{match_id:m.id,attempt_no:m.attempt_no},'local');
- else if(m.state==='ready'&&z&&!binding&&live&&z.song_id===live.song_id&&z.room_id===live.room_id)primary=tg121Next('Confirmar apresentação em andamento','bind_live',{match_id:m.id,_attempt:m.attempt_no,_room:live.room_id,_song:live.song_id},'local');
+ else if(['ready','singing'].includes(m.state)&&z&&!binding&&live&&z.song_id===live.song_id&&z.room_id===live.room_id)primary=tg121Next('Confirmar apresentação em andamento','bind_live',{match_id:m.id,_attempt:m.attempt_no,_room:live.room_id,_song:live.song_id},'local');
  else if(m.state==='ready'&&z&&tg120QueueEnabled())primary=tg120QueueButton(m,z);
  else if(m.state==='ready'&&z&&!z.song_id){const qs=queuedFor(m,z);primary=qs.length?tg121Next('Preparar música','music_prepare',{match_id:m.id,attempt_no:m.attempt_no,room_id:qs[0].room_id,song_id:qs[0].id},'local'):empty('A faixa está definida. Prepare a música e os cantores no palco.');}
- if(displayOnly&&!((m.state==='singing'&&binding?.state==='bound')||(m.state==='ready'&&z&&!binding&&live&&z.song_id===live.song_id&&z.room_id===live.room_id)))primary='';
- const stage=room?.reserved&&!primary?'<button type="button" class="tg75-button tg121-stage-link" data-tg113-stage-back>Ir para a tela de canto</button>':'';
- const tech=binding?.state==='bound'?technicalForm({binding_id:binding.id,_match:m.id,_attempt:m.attempt_no}):'';
+ if(displayOnly&&!((m.state==='singing'&&binding?.state==='bound')||(['ready','singing'].includes(m.state)&&z&&!binding&&live&&z.song_id===live.song_id&&z.room_id===live.room_id)))primary='';
+ const stage=room?.reserved?'<button type="button" class="tg75-button tg121-stage-link" data-tg113-stage-back>Ir para a tela de canto</button>':'';
+ const tech=(binding?.state==='bound'?technicalForm({binding_id:binding.id,_match:m.id,_attempt:m.attempt_no}):'')+(me()?.is_competitor&&[m.contestant_a_member_id,m.contestant_b_member_id].includes(me()?.id)&&['ready','singing'].includes(m.state)?reasonForm('Solicitar desistência formal','request_withdrawal',{match_id:m.id}):'');
  return '<section class="tg121-performance"><small>'+esc(status)+'</small><h3>'+esc(m.name_a||'A definir')+(m.name_b?' × '+esc(m.name_b):'')+'</h3>'+(z?'<p>♫ '+esc(z.title)+'</p>':'') +primary+stage+(!displayOnly?tg121Details('Falha na apresentação',tech):'')+'</section>';
 }
 
@@ -621,7 +621,7 @@ function tg121Paint(){
  if(ownerOnly&&!['recuperacao','seguranca'].includes(tab)&&!tg121Personal)tab='recuperacao';
  const tabs=$('tg113-battle-tabs'),menu=$('tg113-battle-menu');menu.hidden=participant||!snap;if(menu.hidden)menuOpen=false;tabs.hidden=!menuOpen;
  menu.setAttribute('aria-expanded',String(menuOpen));menu.textContent=menuOpen?'✕ Etapas':'☰ Etapas';
- const personal=controller&&!!me()&&me().status==='approved'&&me().is_competitor===true&&!['seguranca','recuperacao'].includes(tab),nav=personal?'<nav class="tg121-personal-tabs" aria-label="Participação"><button type="button" class="tg75-button" data-action="production_view" data-kind="local" data-payload="{}" aria-pressed="'+(!tg121Personal)+'">Controle</button><button type="button" class="tg75-button" data-action="personal_view" data-kind="local" data-payload="{}" aria-pressed="'+tg121Personal+'">'+(ownCompetitor()?'Meu canto':'Meu voto')+'</button></nav>':'';
+ const personal=controller&&!!me()&&me().status==='approved'&&(me().is_competitor===true||tg121Personal||(snap?.voting_windows||[]).some(w=>['open','paused','closed'].includes(w.state)&&w.eligible===true))&&!['seguranca','recuperacao'].includes(tab),nav=personal?'<nav class="tg121-personal-tabs" aria-label="Participação"><button type="button" class="tg75-button" data-action="production_view" data-kind="local" data-payload="{}" aria-pressed="'+(!tg121Personal)+'">Controle</button><button type="button" class="tg75-button" data-action="personal_view" data-kind="local" data-payload="{}" aria-pressed="'+tg121Personal+'">'+(ownCompetitor()?'Meu canto':'Meu voto')+'</button></nav>':'';
  const expanded=new Set([...content.querySelectorAll('details[open]')].map(x=>x.querySelector('summary')?.textContent).filter(Boolean));
  content.innerHTML=(live?(participant?tg120Participant():tg121Host()):previewScreen(tab))+nav;
  for(const d of content.querySelectorAll('details'))if(expanded.has(d.querySelector('summary')?.textContent))d.open=true;
