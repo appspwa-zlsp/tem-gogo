@@ -41,7 +41,7 @@
   const tg120Room=()=>cfg.TG120_DEVICE_UI_ALLOWED===true&&state.room?.tg30_battle_reserved===true;
   let tg120Context=null,tg120Verified=0,tg120Scope=null;
   const tg120PeerSongs=new WeakMap();
-  function tg120Reset(){tg120Context=null;tg120Verified=0;tg120Scope=null;window.TG120_STAGE_SHOW?.clear();}
+  function tg120Reset(){tg120Context=null;tg120Verified=0;tg120Scope=null;tg120PhoneReset();window.TG120_STAGE_SHOW?.clear();}
   function tg120Current(){return tg120Room()&&tg120Context&&tg120Scope===window.TG_APP_CONTEXT.getDeviceScope()&&tg120Context.room_id===state.room?.id&&Date.now()>=tg120Verified&&Date.now()-tg120Verified<=10000&&Date.parse(tg120Context.expires_at)>Date.now()&&navigator.onLine!==false?tg120Context:null;}
   function tg120Playing(){return state.currentSong?.id||state.room?.current_song_id||null;}
   function tg120PeerSong(uid){return tg120PeerSongs.get(state.role==='host'?state.peers.get(uid)?.pc:state.localPeer)||null;}
@@ -70,6 +70,54 @@
       const a=await c.rpc('tg120_transport_status',{p_room:r});if(a.error||!tgR18RoomRequestCurrent(ticket)||!isCurrent()||scope!==window.TG_APP_CONTEXT.getDeviceScope()||window.TG120_ROOM_TRANSPORT.normalize(a.data,r,'remote').festival_id!==f)throw Error('Celular não autorizado.');
       await enterRoomAsRemote(data);return state.room?.id===r&&state.role==='remote'&&!state.emergencyBlocked;
     }finally{tgR18EndRoomRequest(ticket);}
+  }
+
+  // C120.17: approved competitor enters the linked stage from the festival, not a second invitation.
+  let tg120PhoneJob=null,tg120PhoneBeat=0,tg120PhoneVote=null;
+  function tg120PhoneReset(){tg120PhoneJob=null;tg120PhoneBeat=0;tg120PhoneVote=null;for(const id of ['tg120-guest-battle','tg120-remote-battle'])$(id)?.remove();}
+  async function tg120OpenParticipant(f,isCurrent){
+    if(cfg.TG120_DEVICE_UI_ALLOWED!==true||!state.user||isAnonymous(state.user)||!isCurrent())throw Error('Acesso competitivo não confirmado.');
+    if(state.room){const t=tg120Current();if(t?.festival_id===f&&['member','remote','local'].includes(t.role))return true;throw Error('Saia da outra sala antes de abrir o microfone.');}
+    const ticket=tgR18BeginRoomRequest();if(!ticket)throw Error('Abertura em andamento.');
+    const c=state.client,scope=window.TG_APP_CONTEXT.getDeviceScope(),uid=state.user.id;
+    try{
+      const {data:d,error}=await c.rpc('tg120_stage_entry',{p_festival:f});
+      if(error||!tgR18RoomRequestCurrent(ticket)||!isCurrent()||scope!==window.TG_APP_CONTEXT.getDeviceScope()||uid!==state.user?.id)throw Error('Entrada no palco não confirmada.');
+      if(d?.status==='waiting')throw Error('Aguarde a produção abrir o palco da Batalha.');
+      if(d?.status==='profile_required')throw Error('Atualize seu apelido em Meu perfil.');
+      if(d?.status==='rate_limited')throw Error('Aguarde antes de tentar entrar novamente.');
+      const id=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+      if(d?.status!=='joined'||d.festival_id!==f||!id(d.room_id)||!id(d.owner_id)||d.owner_id===uid||!id(d.generation)||!validRoom(d.room_code)||typeof d.room_title!=='string'||typeof d.display_name!=='string')throw Error('O servidor não confirmou sua entrada no palco.');
+      await enterRoomAsGuest({id:d.room_id,code:d.room_code,title:d.room_title,owner_id:d.owner_id,tg30_battle_reserved:true},d.display_name);
+      return state.room?.id===d.room_id&&state.role==='guest'&&!state.emergencyBlocked&&tg120Current()?.festival_id===f;
+    }finally{tgR18EndRoomRequest(ticket);}
+  }
+  function tg120PhoneNav(){
+    const t=tg120Current();
+    if(!t||!isPhoneSingerRole())return;
+    const id=state.role==='remote'?'tg120-remote-battle':'tg120-guest-battle',header=document.querySelector(state.role==='remote'?'#tg18-remote .tg18-remote-header':'#guest .guest-header');
+    if(!header)return;let b=$(id);
+    if(!b){b=document.createElement('button');b.type='button';b.id=id;b.className='button button-soft';b.textContent='🏆 Minha Batalha';header.append(b);b.addEventListener('click',()=>{const now=tg120Current();if(now&&!state.localStream&&!callActive()&&!state.emergencyBlocked)void window.TG75_BATTLE_PANEL?.open({intro:false,festival:now.festival_id});});}
+    b.hidden=callActive()||!!state.localStream;b.disabled=state.emergencyBlocked;
+  }
+  async function tg120PhoneTick(){
+    const t=tg120Current();if(!t||!isPhoneSingerRole()||state.emergencyBlocked)return;
+    tg120PhoneNav();
+    if(tg120PhoneJob||$('tg75-battle-panel')?.open)return;
+    const scope=tg07Scope(),auth=window.TG_APP_CONTEXT.getDeviceScope(),c=state.client,ticket={};
+    const current=()=>tg120PhoneJob===ticket&&tg07Current(scope)&&auth===window.TG_APP_CONTEXT.getDeviceScope()&&tg120Current()?.generation===t.generation&&!state.emergencyBlocked;
+    tg120PhoneJob=ticket;
+    try{
+      if(Date.now()-tg120PhoneBeat>=20000){
+        const beat=await c.rpc('tg_battle_v1_execute',{p_action:'heartbeat',p_payload:{festival_id:t.festival_id}});
+        if(!current())return;if(!beat.error)tg120PhoneBeat=Date.now();
+      }
+      if(state.role!=='guest'||state.localStream||callActive()||document.hidden||document.querySelector('dialog[open]'))return;
+      const r=await c.rpc('tg30_battle_workspace',{p_festival:t.festival_id});
+      if(!current()||r.error||r.data?.workspace_version!==1||r.data?.festival?.id!==t.festival_id||state.localStream||callActive()||document.querySelector('dialog[open]'))return;
+      const w=(Array.isArray(r.data.voting_windows)?r.data.voting_windows:[]).find(w=>w.state==='open'&&w.eligible===true&&w.my_ballot_submitted!==true&&Date.parse(w.deadline_at)>Date.now());
+      if(w&&w.id!==tg120PhoneVote){tg120PhoneVote=w.id;await window.TG75_BATTLE_PANEL?.open({intro:false,festival:t.festival_id});}
+    }catch{}finally{if(tg120PhoneJob===ticket)tg120PhoneJob=null;}
   }
   const tg108EndInFlight=()=>!!tg108Ending&&tg07Current(tg108Ending.scope);
   function tg108ClearPair(){clearInterval(tg108PairTimer);tg108PairTimer=null;if(tg108PairDialog){for(const input of tg108PairDialog.querySelectorAll('input'))input.value='';tg108PairDialog.replaceChildren();tg108PairDialog.remove();tg108PairDialog=null;}}
@@ -156,6 +204,7 @@
     getAccessScope:()=>tg115bAuthEpoch+':'+tg07SessionEpoch,
     getDeviceScope:()=>tg115bSessionId?tg115bAuthEpoch+':'+tg07SessionEpoch:null,
     openCompetitiveRemote:tg120OpenRemote,
+    openCompetitiveParticipant:tg120OpenParticipant,
     getBattleTransport:()=>tg120Current(),
     notifyAccess:message=>toast(message,true),
     openAccessLogin:()=>{show('landing');$('invite-welcome').hidden=true;$('access-tabs').hidden=false;$('tab-host').click();},
@@ -302,7 +351,7 @@
     $('tg19-remote-score').textContent=personal?'🏆 Sua última nota: '+personal.score+'/100 · A Diva avaliou sua participação':'🏆 Seu placar aparece depois de cantar';
     renderRemoteQueue();
     const rank=$('tg04-remote-ranking');if(rank){const rows=getRankingRows();rank.textContent=rows.length?rows.slice(0,3).map((r,i)=>`${i+1}º ${memberName(r.uid)} · ${r.best}/100`).join(' • '):'Ainda não há notas nesta festa.';}
-    renderRemoteMic();if(!tg13Recreational())tg13ScorePrivacy();
+    renderRemoteMic();if(tg120Room())tg120PhoneNav();if(!tg13Recreational())tg13ScorePrivacy();
   }
   function renderRemoteQueue(){
     const list=$('tg19-remote-queue-list');if(!list||state.role!=='remote')return;
@@ -917,6 +966,7 @@
   function renderGuestCallVisibility(){
     if(state.role!=='guest')return;
     const called=callActive();
+    if(tg120Room())tg120PhoneNav();
     $('mobile-tab-mic').hidden=!called;
     $('tg16-mic-shortcut').hidden=!called;
     document.querySelector('#guest .guest-show-mic').hidden=!called;
@@ -2721,7 +2771,7 @@
         if(state.emergencyBlocked||!tg07Current(scope))return;
         if(!state.songs.some(s=>s.id===data.songId&&s.status==='queued'&&isSinger(s,state.user.id)))return;
         if(state.guestPreflightSong?.token!==data.token)state.guestReady=false;
-        state.guestPreflightSong={id:data.songId,token:data.token,title:data.title};tg90PhoneNotice=null;tg90PaintPhone();
+        state.guestPreflightSong={id:data.songId,token:data.token,title:data.title};if(tg120Room()&&$('tg75-battle-panel')?.open)window.TG75_BATTLE_PANEL?.close();tg120PhoneNav();tg90PhoneNotice=null;tg90PaintPhone();
         renderGuestPreflight();if(state.role==='guest')switchMobileTab('mic');if(!state.guestReady)openGuestCall();await notifyPreflightGuest();renderRemoteMic();return;
       }
       if(signal.kind==='stage-prepare-cancel'&&state.guestPreflightSong?.id===data.songId&&state.guestPreflightSong?.token===data.token){
@@ -5097,7 +5147,7 @@ function renderFullCatalog(){
         state.emergencyGeneration=generation;
         if(!await tg108Gate(scope,initial)||!tg07Current(scope)||tg108EndInFlight())return false;
         if(!await tg120Refresh(scope)||!tg07Current(scope))return false;
-        state.emergencyBlocked=false;tg114Guard();if(tg120Room())void window.TG120_STAGE_SHOW?.refresh();return true;
+        state.emergencyBlocked=false;tg114Guard();if(tg120Room()){void window.TG120_STAGE_SHOW?.refresh();void tg120PhoneTick();}return true;
       }catch{if(tg07Current(scope)&&tg23Pending===ticket&&!tg108EndInFlight())tg23Suspend('Não conseguimos consultar a segurança da sala. O áudio foi interrompido por precaução; isso não confirma uma suspensão administrativa. Verifique a conexão e entre novamente.', 'connection');return false;}
       finally{clearTimeout(timer);if(tg23Pending===ticket)tg23Pending=null;}
     })();return ticket.promise;
