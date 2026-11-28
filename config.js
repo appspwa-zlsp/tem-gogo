@@ -26,8 +26,8 @@ window.TEM_GOGO_CONFIG = {
   VAPID_PUBLIC_KEY: '',
   // V7.5: não ativar enquanto API, notas, recuperação e QA não forem homologados.
   BATTLE_API_RELEASE_ALLOWED: true,
-  // R120: candidato desativado até QA coordenado.
-  TG120_DEVICE_UI_ALLOWED: false,
+  // R120: interface para QA restrito; backend e manutencao controlam a disponibilidade.
+  TG120_DEVICE_UI_ALLOWED: true,
   // R108: somente sala piloto expressamente autorizada no Supabase. Não ativar em produção.
   HOST_LEASE_PILOT: false,
   // Homologação restrita: publicar somente após recibo do corte SQL119 QA sob manutenção.

@@ -103,8 +103,8 @@ function tg120SelectOfficialRoom(rooms,localId,localReserved){
 }
 function tg120OfficialRoom(){
  if(!voteFresh())return null;
- const local=ctx()?.getCompetitiveRoom?.();
- return tg120SelectOfficialRoom(snap?.reserved_rooms,ctx()?.getRoomId(),local?.reserved===true);
+ const local=ctx()?.getCompetitiveRoom?.(),id=ctx()?.getRoomId(),t=ctx()?.getBattleTransport?.();
+ return tg120SelectOfficialRoom(snap?.reserved_rooms,id,local?.reserved===true||(t?.role==='remote'&&t.festival_id===festivalId&&t.room_id===id));
 }
 function tg120QueueResult(d,p,z,g){
  return d?.ok===true&&d.prepared===true&&d.match_id===p.match_id&&d.attempt_no===p.attempt_no&&d.room_id===p.room_id&&d.video_id===z.video_id&&api.UUID.test(d.song_id)&&d.generation===g&&typeof d.reused==='boolean';
