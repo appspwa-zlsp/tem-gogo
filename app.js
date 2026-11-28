@@ -119,6 +119,7 @@
     getClient:()=>state.client,
     getUser:()=>state.user,
     getAccessScope:()=>tg115bAuthEpoch+':'+tg07SessionEpoch,
+    getDeviceScope:()=>tg115bSessionId?tg115bAuthEpoch+':'+tg07SessionEpoch:null,
     notifyAccess:message=>toast(message,true),
     openAccessLogin:()=>{show('landing');$('invite-welcome').hidden=true;$('access-tabs').hidden=false;$('tab-host').click();},
     createAccessGuest:async()=>{if(cfg.R115B_QA_ONLY===true||cfg.R115B_ACCESS_ALLOWED!==true||state.user||state.room)throw Error('Entrada indisponível.');const {data,error}=await state.client.auth.signInAnonymously();if(error||!data?.user?.id||data.user.is_anonymous!==true||state.user?.id&&state.user.id!==data.user.id)throw Error('Não foi possível entrar como convidado.');state.user=data.user;return true;},
@@ -1577,6 +1578,7 @@
         }else showRemoteLogin(linkRoom);
         return;
       }
+      if(window.TG120_DEVICE_UI?.hasIncoming()&&!state.user){show('landing');window.TG_APP_CONTEXT.openAccessLogin();$('auth-state').textContent='Entre com a mesma conta da telona para solicitar o controle.';return;}
       if(window.TG115_UI?.hasPending()){show('landing');await window.TG115_UI.startInvite();return;}
       if(targetRoom){
         const resumed=await tryResumeMembership(targetRoom);
@@ -1643,6 +1645,7 @@
     void tg83RestoreAvatar();
     if(window.TG115_UI?.enabled()&&!state.room){if(window.TG115_UI.hasPending())await window.TG115_UI.startInvite();else await window.TG115_UI.ensure();}
     await loadMyRooms();
+    if(!state.room&&window.TG120_DEVICE_UI?.hasIncoming())await window.TG120_DEVICE_UI.offerIncoming();
   }
   let tg15RoomsSerial=0;
   async function loadMyRooms() {
