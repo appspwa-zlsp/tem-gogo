@@ -93,6 +93,45 @@ function musicPersonal(){
 }
 const musicCanLock=()=>musicEdit()&&music.approved_competitors>=2&&music.approved_competitors<=12&&music.tracks.every(t=>t.available===true)&&music.tracks.length>=(window.TGBattleCore?.shape(music.approved_competitors)?.minimum_playlist_songs??Infinity);
 function queuedFor(m,z){if(!z||!ctrl())return [];const singers=[m.contestant_a_member_id,m.contestant_b_member_id].filter(Boolean).map(id=>snap?.members?.find(x=>x.id===id)?.user_id);if(singers.some(x=>!x))return [];return (ctx()?.getBattleQueue?.()||[]).filter(q=>q.video_id===z.video_id&&q.singers.length===singers.length&&singers.every(x=>q.singers.includes(x)));}
+// C120.14: fila competitiva determinada pelo servidor; não usar enfileiramento recreativo.
+const tg120QueueEnabled=()=>window.TG120_DEVICE_UI?.enabled()===true;
+function tg120SelectOfficialRoom(rooms,localId,localReserved){
+ const eligible=(Array.isArray(rooms)?rooms:[]).filter(r=>r?.status==='open'&&r.owner_is_controller===true&&api.UUID.test(r.id));
+ if(eligible.length!==1)return null;
+ if(localId&&(!localReserved||localId!==eligible[0].id))return null;
+ return {id:eligible[0].id,reserved:true};
+}
+function tg120OfficialRoom(){
+ if(!voteFresh())return null;
+ const local=ctx()?.getCompetitiveRoom?.();
+ return tg120SelectOfficialRoom(snap?.reserved_rooms,ctx()?.getRoomId(),local?.reserved===true);
+}
+function tg120QueueResult(d,p,z,g){
+ return d?.ok===true&&d.prepared===true&&d.match_id===p.match_id&&d.attempt_no===p.attempt_no&&d.room_id===p.room_id&&d.video_id===z.video_id&&api.UUID.test(d.song_id)&&d.generation===g&&typeof d.reused==='boolean';
+}
+function tg120QueueButton(m,z){
+ const r=tg120OfficialRoom();
+ if(!r)return empty('Aguarde um único palco autorizado da Batalha.');
+ if(z.song_id&&z.room_id===r.id&&z.song_status==='queued')return empty('Música preparada. Aguarde a chamada na telona.');
+ if(z.song_id&&z.song_status==='playing')return empty('Apresentação em andamento. A telona confirma o vínculo.');
+ if(z.song_id&&!['skipped','queued'].includes(z.song_status))return empty('A fila anterior precisa ser reconciliada. Atualize a Batalha.');
+ if(!window.TG120_DEVICE_UI?.current(festivalId)?.production)return empty('A produção precisa preparar a faixa oficial.');
+ return btn('Preparar apresentação','music_prepare',{match_id:m.id,attempt_no:m.attempt_no,room_id:r.id},'local');
+}
+async function tg120PrepareOfficial(p,l){
+ if(!liveLease(l)||!voteFresh()||!mediaReady()||!ctrl())throw Error('Atualize a Batalha antes de preparar.');
+ const m=snap.matches?.find(x=>x.id===p.match_id&&x.attempt_no===p.attempt_no&&x.state==='ready'),z=m&&mediaFor(m),r=tg120OfficialRoom(),d=window.TG120_DEVICE_UI?.current(festivalId),s=ctx()?.getDeviceScope(),c=ctx()?.getClient();
+ if(!m||!z||!r||r.id!==p.room_id||!d?.production||!api.UUID.test(d.generation)||!s||!c)throw Error('Palco, faixa ou aparelho não confirmado.');
+ const g=d.generation,f=festivalId;
+ const response=await c.rpc('tg120_prepare_stage_song',{p_festival:f,p_match:m.id,p_attempt:m.attempt_no,p_room:r.id,p_generation:g});
+ if(!liveLease(l)||ctx()?.getDeviceScope()!==s||ctx()?.getClient()!==c||window.TG120_DEVICE_UI?.current(f)?.generation!==g)throw Error('Sessão ou geração alterada. Atualize antes de repetir.');
+ if(response.error){const reason=String(response.error.message||'');throw Error(reason.includes('TG120_QUEUE_SINGERS_NOT_PRESENT')?'Os cantores oficiais precisam entrar no palco antes da preparação.':reason.includes('TG120_QUEUE_RECONCILIATION_REQUIRED')?'Existe outra faixa pendente. Confira o palco sem iniciar música.':'Preparação não autorizada. Atualize o palco e a etapa.');}
+ if(!tg120QueueResult(response.data,p,z,g))throw Error('Reserva não confirmada. Atualize antes de repetir.');
+ await reload();if(!liveLease(l))return;
+ const next=snap?.matches?.find(x=>x.id===m.id&&x.attempt_no===m.attempt_no),media=next&&mediaFor(next);
+ if(!media||media.song_id!==response.data.song_id||media.room_id!==r.id||media.song_status!=='queued')throw Error('Faixa preparada no servidor; aguarde confirmação da leitura.');
+ render();message('Faixa oficial preparada. Aguarde a chamada na telona.');
+}
 function musicMatch(m){
  if(!mediaReady())return empty('Aguardando playlist confirmada.');
  const z=mediaFor(m),mine=[m.contestant_a_member_id,m.contestant_b_member_id].includes(me()?.id);
@@ -101,6 +140,7 @@ function musicMatch(m){
  let html='<p class="tg74-match-title">♫ '+esc(z.title)+'</p>';
  if(z.song_id)html+=empty('Mídia vinculada à fila: '+(z.song_status||'consulte o palco'));
  if(ctrl()&&m.state==='ready'){
+ if(tg120QueueEnabled())return html+tg120QueueButton(m,z);
  const qs=queuedFor(m,z);html+=qs.length?qs.map(q=>btn('Preparar faixa na fila','music_prepare',{match_id:m.id,attempt_no:m.attempt_no,room_id:q.room_id,song_id:q.id},'local',z.song_id===q.id)).join(''):empty('Os cantores devem adicionar a faixa confirmada no palco reservado; depois atualize e prepare. Não inicie antes da reserva.');
  }
  return html;
@@ -108,6 +148,7 @@ function musicMatch(m){
 async function musicAction(action,p,l){
  if(!liveLease(l)||!mediaReady())throw Error('Atualize a playlist antes de continuar.');
  const target=action.slice(6);
+ if(target==='prepare'&&tg120QueueEnabled())return tg120PrepareOfficial(p,l);
  if(target==='search'){if(!musicEdit()&&!personalEdit())throw Error('Seleção indisponível nesta etapa.');await musicBrowse(p,l);return;}
  if(target==='draft'||target==='edit_choice'){if(!personalEdit())throw Error('Escolha indisponível.');musicDraft=target==='edit_choice'?{video_id:music.my_choice.video_id,title:music.my_choice.title}:mediaValid(p)?{video_id:p.video_id,title:p.title}:null;render();return;}
  if(target==='favorite'){if(!musicFavoritesReady||(!musicEdit()&&!personalEdit())||!mediaValid(p))throw Error('Favoritas indisponíveis.');const save=!musicFavorites.has(p.video_id),r=await ctx().getClient().rpc('tg26_favorite_set',{p_video:p.video_id,p_title:p.title,p_saved:save});if(r.error||r.data!==save||!liveLease(l))throw Error('Favorito não confirmado.');if(save)musicFavorites.set(p.video_id,p.title);else musicFavorites.delete(p.video_id);if(musicCategory==='favorites')await musicBrowse(searchPayload(0),l);else render();return;}
@@ -134,7 +175,7 @@ function elenco(){
  const host=ctrl()&&state()==='registration'?card('Você também vai cantar?',me()?.is_competitor===true?'<p>🎤 Você está inscrito para cantar.</p>':btn('🎤 Também vou cantar','host_competes',F())+'<small>Se quiser só comandar, siga sem se inscrever.</small>'):'';
  return head()+(ctrl()&&state()==='draft'?card('Chame a galera',btn('🎟️ Abrir inscrições','open_registration',F())):'')+invite+host+card('Camarim · '+pending.length+' pedidos',pending.length?pending.map(person).join(''):empty('Nenhum pedido aguardando.'))+card('Quem já chegou',others.length?others.map(person).join(''):empty('A galera aparece aqui.'))+(!ctrl()?musicPersonal():'');
 }
-function playlistProgress(){if(!mediaReady())return 'Atualize para conferir o elenco e as músicas.';const n=music.approved_competitors;if(n<2)return 'Falta aprovar '+(2-n)+' cantor(es). O anfitrião pode cantar também.';if(n>12)return 'O limite é de 12 cantores.';const min=window.TGBattleCore?.shape(n)?.minimum_playlist_songs??Infinity,available=music.tracks.filter(t=>t.available===true).length;if(music.tracks.some(t=>!t.available))return 'Remova as faixas indisponíveis.';if(available<min)return 'Faltam '+(min-available)+' música(s) para os duelos. Uma reserva extra é recomendada.';return 'Tudo pronto para fechar o elenco. Cada cantor escolherá seu hit individual na Classificatória.';}
+function playlistProgress(){if(!mediaReady())return 'Atualize para conferir o elenco e as músicas.';const n=music.approved_competitors;if(n<2)return 'Falta aprovar '+(2-n)+' cantor(es). O anfitrião pode cantar também.';if(n>12)return 'O limite é de 12 cantores.';const min=window.TGBattleCore?.shape(n)?.minimum_playlist_songs??Infinity,available=music.tracks.filter(t=>t.available===true).length;if(music.tracks.some(t=>!t.available))return 'Remova as faixas indisponíveis.';if(available<min)return 'Faltam '+(min-available)+' música(s) para os duelos. Uma reserva extra é recomendada.';return 'Playlist de duelos pronta. Confira as escolhas individuais antes de iniciar a Classificatória.';}
 function playlist(){return head()+(ctrl()&&state()==='registration'?card('Próxima etapa',empty(playlistProgress())+btn('Continuar · Classificatória','lock_roster',F(),'execute',!musicCanLock())+stepButton('Rever camarim','elenco')):'')+musicHost()+(!ctrl()?musicPersonal():'');}
 function matchRow(m){const binding=(snap?.bindings||[]).find(b=>b.match_id===m.id&&b.attempt_no===m.attempt_no);let actions=musicMatch(m);if(ctrl()){
  if(['ready','singing'].includes(m.state)&&!binding){const room=ctx()?.getCompetitiveRoom?.(),live=ctx()?.getBattlePerformance?.();actions+=room?.reserved?btn('Vincular música em execução','bind_live',{match_id:m.id,_attempt:m.attempt_no,_room:live?.room_id??null,_song:live?.song_id??null},'local',!live||!mediaFor(m)||mediaFor(m).song_id!==live.song_id||mediaFor(m).room_id!==live.room_id):empty('Antes de enfileirar músicas ou compartilhar o QR, reserve um palco novo e vazio para este festival.');}
@@ -488,7 +529,7 @@ function tg121Camarim(){
  if(state()==='draft')return tg121H('Chame a galera!')+tg121Diva('Abra o camarim e convide suas estrelas.')+tg121Next('Abrir camarim','open_registration',F());
  const member=m=>'<div class="tg121-row"><span>'+ (m.is_competitor?'🎤':'⭐')+'</span><strong>'+esc(m.display_name)+'</strong><small>'+esc(m.is_competitor?'Cantor':'Plateia')+'</small></div>';
  const pendingHtml=pending.map(m=>'<article class="tg121-request"><strong>'+esc(m.display_name)+'</strong><div>'+((m.account_kind==='permanent'&&state()==='registration')?btn('Cantor','access_decision',{...F(),member_id:m.id,decision:'competitor'},'access'):'')+btn('Votante','access_decision',{...F(),member_id:m.id,decision:'voter'},'access')+btn('Recusar','access_decision',{...F(),member_id:m.id,decision:'refused'},'access')+'</div></article>').join('');
- return tg121H('Todo mundo no camarim!')+tg121Diva(pending.length?'Olha quem chegou! Escolha como cada pessoa vai participar.':n<2?'Precisamos de pelo menos duas estrelas para cantar.':'Já temos estrelas para o show!')+'<div class="tg121-counts"><div><b>'+n+'</b><small>Cantores</small></div><div><b>'+approved.filter(m=>!m.is_competitor).length+'</b><small>Plateia e produção</small></div></div><button class="tg75-button tg121-invite" type="button" data-tg115b-invite>🎟️ Mostrar convite QR</button>'+ (pending.length?'<section><h3>Pedidos de entrada ('+pending.length+')</h3>'+pendingHtml+'</section>':empty('Nenhum pedido pendente.'))+tg121Details('Quem já chegou',approved.map(member).join(''))+(me()?.is_competitor?empty('Você também vai cantar.'):btn('Também vou cantar','host_competes',F()))+'<div class="tg121-next">'+(n>=2&&!pending.length?stepButton('Continuar · Músicas','playlist'):empty(n<2?'Aguardando mais cantores.':'Confira os pedidos antes de continuar.'))+'</div>';
+ return tg121H('Todo mundo no camarim!')+tg121Diva(pending.length?'Olha quem chegou! Escolha como cada pessoa vai participar.':n<2?'Precisamos de pelo menos duas estrelas para cantar.':'Já temos estrelas para o show!')+'<div class="tg121-counts"><div><b>'+n+'</b><small>Cantores</small></div><div><b>'+approved.filter(m=>!m.is_competitor).length+'</b><small>Plateia e produção</small></div></div><button class="tg75-button tg121-invite" type="button" data-tg115b-invite>🎟️ Mostrar convite QR</button>'+ (pending.length?'<section><h3>Pedidos de entrada ('+pending.length+')</h3>'+pendingHtml+'</section>':empty('Nenhum pedido pendente.'))+tg121Details('Quem já chegou',approved.map(member).join(''))+(me()?.is_competitor?empty('Você também vai cantar.'):btn('Também vou cantar','host_competes',F())+empty('Se preferir apenas comandar, continue sem se inscrever.'))+'<div class="tg121-next">'+(n>=2&&!pending.length?stepButton('Continuar · Músicas','playlist'):empty(n<2?'Aguardando mais cantores.':'Confira os pedidos antes de continuar.'))+'</div>';
 }
 function tg121Playlist(){
  if(!mediaReady())return tg121H('Escolher os hits')+tg121Diva('Aguarde a confirmação do acervo.');
@@ -497,7 +538,7 @@ function tg121Playlist(){
 }
 function tg121Readiness(){
  const people=(snap?.members||[]).filter(m=>m.status==='approved'&&m.is_competitor),choices=music?.choices||[],ready=people.filter(m=>choices.some(c=>c.member_id===m.id)).length;
- return tg121H('Vamos começar o show?')+tg121Diva(ready===people.length?'Tudo pronto, meu amor!':'Cada estrela está escolhendo seu hit individual.')+'<div class="tg121-counts"><div><b>'+ready+'/'+people.length+'</b><small>Músicas individuais</small></div><div><b>'+ (music?.tracks?.filter(t=>t.available).length||0)+'</b><small>Hits dos duelos</small></div></div>'+people.map(m=>'<div class="tg121-row"><strong>'+esc(m.display_name)+'</strong><small>'+ (choices.some(c=>c.member_id===m.id)?'✓ Confirmada':'Escolhendo')+'</small></div>').join('')+(ownCompetitor()&&!music?.my_choice?btn('Escolher minha música','personal_view',{},'local'):'')+tg121Next('Iniciar classificatória','lock_roster',F(),'execute',!(musicCanLock()&&people.length>=2&&ready===people.length&&!(snap?.members||[]).some(m=>m.status==='pending')));
+ return tg121H('Vamos começar o show?')+tg121Diva(ready===people.length?'Tudo pronto, meu amor!':'Cada estrela está escolhendo seu hit individual.')+'<div class="tg121-counts"><div><b>'+ready+'/'+people.length+'</b><small>Músicas individuais</small></div><div><b>'+ (music?.tracks?.filter(t=>t.available).length||0)+'</b><small>Hits dos duelos</small></div></div>'+people.map(m=>'<div class="tg121-row"><strong>'+esc(m.display_name)+'</strong><small>'+ (choices.some(c=>c.member_id===m.id)?'✓ Confirmada':'Escolhendo')+'</small></div>').join('')+(ownCompetitor()&&!music?.my_choice?btn('Escolher minha música','personal_view',{},'local'):'')+empty('Para cada duelo, garanta pelo menos dois votantes elegíveis que não sejam os dois cantores.')+tg121Next('Iniciar classificatória','lock_roster',F(),'execute',!(musicCanLock()&&people.length>=2&&ready===people.length&&!(snap?.members||[]).some(m=>m.status==='pending')));
 }
 
 function tg121Performance(m){
@@ -509,6 +550,7 @@ function tg121Performance(m){
  else if(m.state==='singing'&&binding?.state==='bound')primary=tg121Next('Confirmar avaliação após o canto','capture_performance',{binding_id:binding.id,_match:m.id,_attempt:m.attempt_no},'execute',!!live);
  else if(m.state==='ready'&&!z)primary=tg121Next(m.kind==='qualifier'?'Confirmar hit individual':'Sortear o hit','music_resolve',{match_id:m.id,attempt_no:m.attempt_no},'local');
  else if(m.state==='ready'&&z&&!binding&&live&&z.song_id===live.song_id&&z.room_id===live.room_id)primary=tg121Next('Confirmar apresentação em andamento','bind_live',{match_id:m.id,_attempt:m.attempt_no,_room:live.room_id,_song:live.song_id},'local');
+ else if(m.state==='ready'&&z&&tg120QueueEnabled())primary=tg120QueueButton(m,z);
  else if(m.state==='ready'&&z&&!z.song_id){const qs=queuedFor(m,z);primary=qs.length?tg121Next('Preparar música','music_prepare',{match_id:m.id,attempt_no:m.attempt_no,room_id:qs[0].room_id,song_id:qs[0].id},'local'):empty('A faixa está definida. Prepare a música e os cantores no palco.');}
  const stage=room?.reserved?'<button type="button" class="tg75-button tg121-stage-link" data-tg113-stage-back>Voltar à telona</button>':'';
  return '<section class="tg121-performance"><small>'+esc(status)+'</small><h3>'+esc(m.name_a||'A definir')+(m.name_b?' × '+esc(m.name_b):'')+'</h3>'+(z?'<p>♫ '+esc(z.title)+'</p>':'')+primary+stage+tg121Details('Ações da apresentação',matchRow(m))+'</section>';
@@ -518,7 +560,7 @@ function tg121Match(qualifier){
  const ms=(snap?.matches||[]).filter(m=>qualifier?m.kind==='qualifier':m.kind!=='qualifier'),active=ms.filter(m=>['singing','result_pending','voting','postponed'].includes(m.state)),next=ms.find(m=>m.state==='ready'),m=active[0]||next,room=ctx()?.getCompetitiveRoom?.();
  if(!voteFresh())return tg121H('Aguarde um instante')+tg121Diva('Estamos confirmando a conexão.');
  let html=tg121H(qualifier?'Classificatória':'Duelo de estrelas');
- if(!room?.reserved)return html+tg121Diva('Vamos preparar o palco para cantar.')+stageCard();
+ if(!room?.reserved&&!(tg120QueueEnabled()&&tg120OfficialRoom())){if(tg120QueueEnabled()&&window.TG120_DEVICE_UI?.current(festivalId)?.device==='remote')return html+tg121Diva('Aguarde a telona abrir o palco. O controle não cria outra sala.');return html+tg121Diva('Vamos preparar o palco para cantar.')+stageCard();}
  if(m){html+=tg121Diva(m.state==='singing'?'A estrela está no palco!':'Vamos preparar a próxima apresentação.');html+=tg121Performance(m);}
  else if(snap?.active_stage_order!=null)html+=tg121Diva('Apresentações concluídas. Confira a etapa.')+tg121Next('Concluir etapa','complete_stage',{...F(),stage_order:snap.active_stage_order});
  else if(snap?.next_stage_order!=null)html+=tg121Diva('Preparados para a próxima etapa?')+tg121Next('Preparar próxima etapa','prepare_stage',{...F(),stage_order:snap.next_stage_order});
