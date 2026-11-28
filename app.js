@@ -2571,9 +2571,9 @@
     if(!box||!toggle||!level||!device||!status)return;
     const allowed=tg114Allowed(),active=tg114Monitor?.phase==='on',pending=tg114Monitor?.phase==='pending';
     box.hidden=!allowed;toggle.disabled=!allowed;toggle.setAttribute('aria-pressed',String(active));
-    toggle.textContent=active?'Desligar retorno':pending?'Cancelar ativação':'Liberar retorno de voz';
+    const label=active?'Desligar':pending?'Cancelar':'Ligar';if(toggle.textContent!==label)toggle.textContent=label;
     level.disabled=!active;level.value=String(tg114Volume);$('tg114-monitor-level').textContent=tg114Volume+'%';
-    device.disabled=!!tg114Monitor;status.textContent=tg114Status||(active?'Retorno ativo neste aparelho.':pending?'Aguardando permissão do microfone…':'Desligado · começa com volume baixo.');
+    device.disabled=!!tg114Monitor;const text=tg114Status||(active?'Ligado neste aparelho':pending?'Aguardando permissão…':'Desligado');if(status.textContent!==text)status.textContent=text;
   }
   function tg114Dispose(t){
     if(!t)return;

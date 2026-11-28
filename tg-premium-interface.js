@@ -1,6 +1,6 @@
 /* Presentation only. Native input is the sole value and event authority. */
 (()=>{'use strict';
- const ids=new Set(['playback-volume-range','volume-range','tg18-remote-playback','tg18-remote-mics','tg04-remote-diva','tg05-remote-pop','tg74-voice-volume','tg05-pop-volume','tg21-playback-volume','tg21-mics-volume','tg21-diva-volume','tg21-pop-volume']);
+ const ids=new Set(['playback-volume-range','volume-range','tg18-remote-playback','tg18-remote-mics','tg04-remote-diva','tg05-remote-pop','tg74-voice-volume','tg05-pop-volume','tg114-monitor-volume','tg21-playback-volume','tg21-mics-volume','tg21-diva-volume','tg21-pop-volume']);
  const records=new Map();
  const mirrors={'tg21-playback-volume':'playback-volume-range','tg21-mics-volume':'volume-range','tg21-diva-volume':'tg74-voice-volume','tg21-pop-volume':'tg05-pop-volume'};
  const emit=(el,type)=>el.dispatchEvent(new Event(type,{bubbles:true}));

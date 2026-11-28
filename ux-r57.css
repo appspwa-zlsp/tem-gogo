@@ -578,15 +578,18 @@ html[data-tg-theme="crystal"] body:not(.high-contrast) #stage[data-tg50-ready] #
 
 /* R114 — retorno opcional apenas no palco clássico/competitivo. */
 #tg114-monitor[hidden],body.tg104-single-device #tg114-monitor,#stage[data-tg63-experience=solo] #tg114-monitor{display:none!important}
-#tg114-monitor:not([hidden]){display:grid;gap:10px;min-width:0;margin:10px 0;padding:12px;border:1px solid var(--tg-border,var(--line));border-radius:14px;background:var(--tg-surface,var(--surface));color:var(--tg-text,var(--text));box-sizing:border-box}
-#tg114-monitor .tg114-monitor-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
-#tg114-monitor strong,#tg114-monitor small{display:block}
-#tg114-monitor small{font-size:.82rem;line-height:1.4;opacity:.9}
-#tg114-monitor button,#tg114-monitor select{min-height:44px;max-width:100%}
-#tg114-monitor button[aria-pressed=true]{border-color:#bf79e8;color:var(--tg-text,#fff)}
-#tg114-monitor label{display:flex;justify-content:space-between;gap:8px;font-size:.9rem}
-#tg114-monitor input[type=range]{width:100%;min-width:0}
-#tg114-monitor-status{margin:0;font-size:.85rem}
+#stage #tg17-console #tg114-monitor:not([hidden]){display:flex!important;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px!important;min-width:0!important;max-width:100%!important;width:100%;margin:0!important;box-sizing:border-box;overflow:hidden}
+#stage #tg114-monitor .tg114-switch{width:100%;max-width:140px;min-width:0;min-height:38px;padding:5px 8px;white-space:normal}
+#stage #tg114-monitor .tg114-switch[aria-pressed=true]{border-color:#77d8a4;background:color-mix(in srgb,#268a56 23%,var(--tg-surface));color:var(--tg-text)}
+#stage #tg114-monitor #tg114-monitor-status{width:100%;max-width:100%;margin:0;text-align:center;font-size:11px;line-height:1.3;overflow-wrap:anywhere}
+#stage #tg114-monitor .tg114-options{width:100%;min-width:0;max-width:100%;font-size:11px;line-height:1.3;text-align:center}
+#stage #tg114-monitor .tg114-options[open]{display:grid;gap:5px}
+#stage #tg114-monitor .tg114-options select{width:100%;min-width:0;max-width:100%;box-sizing:border-box;font-size:12px;min-height:36px}
+#stage #tg114-monitor .tg114-options small{display:block;overflow-wrap:anywhere}
+#stage #tg114-monitor input[type=range]{width:100%;min-width:0;max-width:100%}
+#stage #tg17-console #tg114-monitor>label{width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
+#stage #tg17-console:has(#tg114-monitor:not([hidden])){grid-template-columns:repeat(2,minmax(0,1fr))!important}
+
 
 /* R115A — Diva contextual e Camarim leve; sem novos recursos de rede. */
 #tg75-battle-panel .tg115-diva-guide{display:flex;align-items:flex-end;gap:10px;min-width:0;margin:2px 0 8px}
