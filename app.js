@@ -4562,7 +4562,7 @@ function renderFullCatalog(){
   }
   async function startQrScan(){
     const dlg=$('tg16-scan-dialog'),video=$('tg16-scan-video'),feedback=$('tg16-scan-feedback');
-    if(dlg.open||qrRouting)return;
+    if(dlg.open||qrRouting||window.TG75_BATTLE_PANEL?.isWorking?.())return;
     const run=++qrRun,live=()=>run===qrRun&&dlg.open&&!document.hidden;
     feedback.textContent='Abrindo câmera… Você também pode colar o link abaixo.';dlg.showModal();
     if(!navigator.mediaDevices?.getUserMedia){feedback.textContent='Câmera indisponível neste navegador. Cole o link ou o código da festa.';return;}
