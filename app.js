@@ -50,13 +50,13 @@
     if(!tg120Room())return true;
     const auth=window.TG_APP_CONTEXT.getDeviceScope(),room=state.room.id,role=state.role,started=Date.now();
     if(!auth)throw Error('Sessão competitiva não confirmada.');
-    let timer;try{
-      const response=await Promise.race([state.client.rpc('tg120_transport_status',{p_room:room}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Transporte indisponível.')),4500);})]);
-      if(!tg07Current(scope)||auth!==window.TG_APP_CONTEXT.getDeviceScope()||role!==state.role||response?.error||Date.now()-started>4500)throw Error('Sessão competitiva alterada.');
+    try{
+      const response=await tg134Read(()=>state.client.rpc('tg120_transport_status',{p_room:room}));
+      if(!tg07Current(scope)||auth!==window.TG_APP_CONTEXT.getDeviceScope()||role!==state.role||Date.now()-started>4500)throw Error('Sessão competitiva alterada.');
       const next=window.TG120_ROOM_TRANSPORT.normalize(response.data,room,role);
       if(tg120Context&&(tg120Context.generation!==next.generation||tg120Context.role!==next.role||tg120Scope!==auth))throw Error('Autoridade competitiva alterada. Entre novamente.');
       tg120Context=next;tg120Scope=auth;tg120Verified=Date.now();return true;
-    }finally{clearTimeout(timer);}
+    }catch(error){throw error;}
   }
   function tg120LocalMic(){return tg120Room()&&tg120Current()?.role==='local'&&state.role==='host'&&isSinger(state.currentSong||state.preflight?.song,state.user?.id);}
   function tg120LocalReport(){return state.room?.room_mode==='solo'&&tg13Recreational()||tg120LocalMic();}
@@ -2085,7 +2085,7 @@
   async function refreshRoomSnapshot(periodic=false){
     if(state.emergencyBlocked||state.emergencyClosing||!state.room)return;
     if(tgR15SyncTicket&&tg07Current(tgR15SyncTicket.scope)){if(!periodic)state.syncQueued=true;return;}
-    if(!document.hidden&&!$('catalog-dialog')?.open&&!$('song-dialog')?.open&&!$('tg124-choice-dialog')?.open&&Date.now()-state.catalogFetchedAt>=180000)void loadCatalog();
+    if(tg13Recreational()&&!document.hidden&&!$('catalog-dialog')?.open&&!$('song-dialog')?.open&&!$('tg124-choice-dialog')?.open&&Date.now()-state.catalogFetchedAt>=180000)void loadCatalog();
     const roomId=state.room.id,scope=tg07Scope(),ticket={scope};tgR15SyncTicket=ticket;state.syncRunning=true;
     try{
       await fetchRoom();if(!tg07Current(scope)||state.emergencyBlocked)return;
@@ -3844,7 +3844,7 @@ function catalogResults(query='',filter='all'){
 let tg39CatalogRetryAt=0;
 function tg39CatalogMayRead(force,now,fetched,retryAt){return force||now>=retryAt&&(!fetched||now-fetched>=180000);}
 async function loadCatalog(force=false){
-  if(!state.client||!state.room||state.emergencyBlocked||state.emergencyClosing)return [];
+  if(!state.client||!state.room||state.room.tg30_battle_reserved!==false||state.emergencyBlocked||state.emergencyClosing)return [];
   if(state.catalogLoading){try{return await state.catalogLoading;}catch{return state.catalog;}}
   if(!tg39CatalogMayRead(force,Date.now(),state.catalogFetchedAt,tg39CatalogRetryAt))return state.catalog;
   const scope=tg07Scope(),current=()=>tg07Current(scope)&&!state.emergencyBlocked&&!state.emergencyClosing;
@@ -5241,29 +5241,60 @@ function renderFullCatalog(){
     }
     tg23Dialog(message,reason);
   }
+  // F05S: a transient read failure is not administrative suspension. Retry only while idle.
+  let tg134FirstFailure='';
+  const tg134Idle=()=>!!state.room&&!state.emergencyLatch&&!state.emergencyClosing&&cfg.HOST_LEASE_PILOT!==true&&navigator.onLine!==false&&!state.room.current_song_id&&!state.currentSong&&!state.isPlaying&&!state.finishing&&!state.startingSong&&!state.preflight&&!state.guestPreflightSong&&!state.localStream&&!state.soloMic&&!state.localPeer&&!state.peers.size&&!state.songs.some(s=>s.status==='playing')&&!tg114Monitor&&!tgR19SoloRequest&&!tgR20MicRequest&&!tg120QueueWrite&&!state.remotePending.size&&!window.TG75_BATTLE_PANEL?.isWorking?.();
+  function tg134Transient(error){return error?.tg134Transient===true||error?.name==='TypeError'||/^(?:TypeError: )?(?:Failed to fetch|NetworkError|Network request failed|Load failed|fetch failed)(?:[.: ]|$)/i.test(String(error?.message||''));}
+  async function tg134Read(build){
+    const abort=typeof AbortController==='function'?new AbortController():null;let timer;
+    try{
+      let req=build();if(abort&&typeof req?.abortSignal==='function')req=req.abortSignal(abort.signal);
+      const response=await Promise.race([req,new Promise((_,reject)=>{timer=setTimeout(()=>{const e=Error('Tempo de leitura excedido');e.tg134Transient=true;reject(e);abort?.abort();},4500);})]);
+      if(response?.error){const e=Error('Leitura não confirmada');e.tg134Transient=[0,502,503,504].includes(response.status)||tg134Transient(response.error);throw e;}
+      return response;
+    }finally{clearTimeout(timer);}
+  }
+  async function tg134ConfirmIdle(scope){
+    const r=await tg134Read(()=>state.client.from('karaoke_rooms').select('id,owner_id,status,current_song_id,expires_at,room_mode,tg30_battle_reserved').eq('id',scope.room).single());
+    const d=r?.data;
+    return tg07Current(scope)&&tg134Idle()&&d?.id===scope.room&&d.owner_id===state.room.owner_id&&d.status==='open'&&d.current_song_id===null&&Date.parse(d.expires_at)>Date.now()&&d.room_mode===state.room.room_mode&&d.tg30_battle_reserved===state.room.tg30_battle_reserved;
+  }
   async function tg23Poll(initial=false){
     if(!state.room||!state.user||tg23Leaving||state.emergencyClosing)return false;
     if(tg108EndInFlight()||state.finishing&&tg108.snapshot().mode==='ended')return false;
     if(tg23Pending)return tg23Pending.promise;
     const scope=tg07Scope(),ticket={};tg23Pending=ticket;
-    ticket.promise=(async()=>{let timer;
+    ticket.promise=(async()=>{
+      try{for(let attempt=0;attempt<2;attempt++){
       try{
-        const response=await Promise.race([state.client.rpc('tg30_room_emergency_status',{p_room:scope.room}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),4500);})]);
+        const response=await tg134Read(()=>state.client.rpc('tg30_room_emergency_status',{p_room:scope.room}));
         if(!tg07Current(scope)||tg23Pending!==ticket||tg108EndInFlight())return false;
         if(response?.error||typeof response?.data?.suspended!=='boolean')throw Error('Estado não confirmado');
         if(response.data.suspended){tg23Suspend('A produção suspendeu esta modalidade. Seus registros confirmados continuam no servidor.');void fetchRoom().catch(()=>{});return false;}
-        if(state.emergencyLatch){const reason=$('tg23-emergency')?.dataset.reason||'security';tg23Dialog('O servidor voltou a responder e não indica suspensão neste momento. Saia deste palco e entre novamente; não haverá retomada automática.',reason);return false;}
+        if(state.emergencyLatch){const reason=$('tg23-emergency')?.dataset.reason||'security';tg23Dialog('O servidor voltou a responder. '+(tg134FirstFailure?'Motivo da interrupção: '+tg134FirstFailure+' ':'')+'Saia deste palco e entre novamente; nenhuma música será retomada automaticamente.',reason);return false;}
         const generation=Object.hasOwn(response.data,'signal_generation')?response.data.signal_generation:null;
         if(!tg24GenerationValid(generation))throw Error('Geração de segurança inválida');
         if(state.emergencyGeneration!==undefined&&state.emergencyGeneration!==generation){
           tg23Suspend('Houve uma mudança de segurança enquanto este aparelho estava conectado. Entre novamente no palco para receber somente os comandos atuais.');return false;
         }
         state.emergencyGeneration=generation;
+        if(attempt===1){if(!await tg134ConfirmIdle(scope)||!tg07Current(scope)||tg23Pending!==ticket||state.emergencyLatch||tg108EndInFlight())throw Error('Palco mudou durante a verificação.');}
         if(!await tg108Gate(scope,initial)||!tg07Current(scope)||tg108EndInFlight())return false;
         if(!await tg120Refresh(scope)||!tg07Current(scope))return false;
-        state.emergencyBlocked=false;tg114Guard();if(tg120Room()){void window.TG120_STAGE_SHOW?.refresh();void tg120PhoneTick();}return true;
-      }catch{if(tg07Current(scope)&&tg23Pending===ticket&&!tg108EndInFlight())tg23Suspend('Não conseguimos consultar a segurança da sala. O áudio foi interrompido por precaução; isso não confirma uma suspensão administrativa. Verifique a conexão e entre novamente.', 'connection');return false;}
-      finally{clearTimeout(timer);if(tg23Pending===ticket)tg23Pending=null;}
+        if(state.emergencyLatch||tg23Pending!==ticket||state.emergencyClosing)return false;
+        state.emergencyBlocked=false;if(attempt===1){tg134FirstFailure='';setSyncStatus(state.realtimeOk?'live':'fallback');}tg114Guard();if(tg120Room()){void window.TG120_STAGE_SHOW?.refresh();void tg120PhoneTick();}return true;
+      }catch(error){
+        if(!tg07Current(scope)||tg23Pending!==ticket||tg108EndInFlight())return false;
+        if(attempt===0&&tg134Transient(error)&&tg134Idle()){
+          state.emergencyBlocked=true;tg105Pause();window.TG120_STAGE_SHOW?.clear();window.TG75_BATTLE_PANEL?.stopShowAudio?.();window.TG74_DIVA_STUDIO?.stop();setSyncStatus('sync');
+          await wait(600);
+          if(!tg07Current(scope)||tg23Pending!==ticket||state.emergencyLatch||state.emergencyClosing)return false;
+          if(tg134Idle())continue;
+        }
+        tg134FirstFailure=tg134Transient(error)?'O servidor demorou a confirmar a conexão.':'A autorização ou o estado da sala não foi confirmado.';
+        console.warn('Tem Gogó · verificação do palco:',tg134Transient(error)?'leitura temporariamente indisponível':'estado não confirmado');
+        tg23Suspend(tg134FirstFailure+' O áudio foi interrompido por precaução. Entre novamente.', 'connection');return false;
+      }}return false;}finally{if(tg23Pending===ticket)tg23Pending=null;}
     })();return ticket.promise;
   }
   async function tg38Reconnect(announce){
@@ -5277,7 +5308,7 @@ function renderFullCatalog(){
     void refreshRoomSnapshot();void fetchRecentSignals();void fetchHostDeviceSignals();
   }
   async function tg23Start(){clearInterval(tg23Timer);tg23Timer=setInterval(()=>{void tg23Poll();},4000);return tg23Poll(true);}
-  function tg23Reset(){tg120Reset();clearInterval(tg23Timer);tg23Timer=null;tg23Pending=null;state.emergencyBlocked=true;state.emergencyLatch=false;state.emergencyGeneration=undefined;state.emergencyClosing=false;state.startingSong=null;state.playerSongId=null;if($('tg23-emergency')?.open)$('tg23-emergency').close();}
+  function tg23Reset(){tg134FirstFailure='';tg120Reset();clearInterval(tg23Timer);tg23Timer=null;tg23Pending=null;state.emergencyBlocked=true;state.emergencyLatch=false;state.emergencyGeneration=undefined;state.emergencyClosing=false;state.startingSong=null;state.playerSongId=null;if($('tg23-emergency')?.open)$('tg23-emergency').close();}
   async function tg23ExitLocal(){if(tg23Leaving)return;tg23Leaving=true;try{await stopSession();history.replaceState(null,'',new URL('./',location.href).href);localStorage.removeItem('tem-gogo-pending-room');localStorage.removeItem('tem-gogo-pending-remote');if(state.user&&!isAnonymous(state.user))await openLobby();else showGuestEntry('');}finally{tg23Leaving=false;}}
   // Bloqueio administrativo – recursos locais param quando o estado chega ao navegador.
   window.TG_MAINTENANCE_STOP=async()=>{
