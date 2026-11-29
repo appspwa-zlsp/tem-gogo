@@ -32,6 +32,6 @@ window.TEM_GOGO_CONFIG = {
   HOST_LEASE_PILOT: false,
   // Homologação restrita: publicar somente após recibo do corte SQL119 QA sob manutenção.
   R115B_ACCESS_ALLOWED: true,
-  R115B_QA_ONLY: true,
+  R115B_QA_ONLY: false,
   MAX_ACTIVE_MICS: 8
 };
