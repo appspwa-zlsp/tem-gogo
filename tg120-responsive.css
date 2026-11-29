@@ -85,3 +85,27 @@
  #stage #final-overlay .final-reaction.has-gif{max-height:48px;min-height:0}
  #tg16-scan-video{max-height:30dvh}
 }
+
+/* C120.30 — ergonomic dialog refinements, no changes to stage/audio logic. */
+#tg75-battle-panel .tg75-header>div:first-child{flex:1 1 120px;min-width:0}
+#tg75-battle-panel :is(.tg75-close,#tg113-battle-menu){min-height:44px;flex-shrink:0}
+#tg75-battle-panel .tg75-close{min-width:44px}
+#tg75-battle-panel .tg75-scroll>.tg120-inline-notice{position:static;margin:0 0 8px}
+#catalog-dialog .tg-r04-catalog-top>.tg120-inline-notice{position:static;margin:8px 0 0}
+#tg124-choice-dialog .tg124-sheet-content{position:relative;padding-inline-start:max(17px,env(safe-area-inset-left,0px))!important;padding-inline-end:max(17px,env(safe-area-inset-right,0px))!important}
+#tg124-choice-dialog #tg124-choice-close{width:44px;height:44px;right:max(12px,env(safe-area-inset-right,0px));top:12px}
+#tg124-choice-dialog .tg124-sheet-content h2{margin-inline-end:48px;overflow-wrap:anywhere}
+@media(max-width:680px),(max-height:480px){
+ #catalog-dialog:open{overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain}
+ #catalog-dialog .catalog-modal-shell{min-height:0;max-height:none;width:100%;box-sizing:border-box;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))!important}
+ #catalog-dialog .catalog-list{min-height:0;overflow:visible;flex-shrink:0}
+ #catalog-dialog .tg-r04-catalog-top{position:static!important}
+}
+@media(max-width:670px){
+ #tg75-battle-panel .tg75-header{padding-top:calc(10px + env(safe-area-inset-top,0px));padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
+ #tg75-battle-panel .tg75-scroll{padding-bottom:12px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ #tg75-battle-panel .tg75-header{padding-top:max(6px,env(safe-area-inset-top,0px))}
+ #tg75-battle-panel .tg75-scroll{padding-bottom:8px}
+}
