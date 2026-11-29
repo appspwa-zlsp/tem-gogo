@@ -2328,7 +2328,7 @@
       (cardMode ? (cardMode==='solo'?[]:await chooseGuestSingers(title,cardMode)) : (host?chosenSingers(true):await chooseGuestSingers(title)));
     if(partners===null)throw new Error('Seleção cancelada. A música não foi adicionada.');
     // Guest already confirmed track, format and singers in the same modal.
-    if(host&&!cardMode&&!await confirmMusicSelection(title,partners))throw new Error('Escolha cancelada.');
+    if(host&&!cardMode&&!await confirmMusicSelection(title,partners))throw new Error('Seleção cancelada. A música não foi adicionada.');
     if(!tg07Current(scope))throw new Error('A sala mudou. Escolha a música novamente.');
     tg07Partners(partners);
     if(partners.length>=2)return callRPC('karaoke_enqueue_group',{p_room:scope.room,p_video:video,p_title:title,p_partner_ids:partners});
@@ -3639,7 +3639,7 @@
       await enqueueSelectedVideo(video,title.value.trim(),host);
       if(!tg07Current(scope))return;
       input.value='';title.value='';queueSaved();toast('Música adicionada à lista! Escolha outras quando quiser.');input.focus({preventScroll:true});
-    }catch(err){if(tg07Current(scope))toast(humanError(err),true);}finally{endQueueWrite(ticket);}
+    }catch(err){if(tg07Current(scope)){const cancelled=err?.message==='Seleção cancelada. A música não foi adicionada.';toast(cancelled?err.message:humanError(err),!cancelled);}}finally{endQueueWrite(ticket);}
   }
   // A pesquisa externa usa Edge Function autenticada e segredo SerpApi no Supabase.
   // Nunca abrir outra aba nem exigir colar um URL quando a busca estiver habilitada.
@@ -4495,7 +4495,7 @@ function renderFullCatalog(){
         if(window.TG120_DEVICE_UI?.enabled()&&state.user&&!isAnonymous(state.user)){await window.TG120_DEVICE_UI.offerScanned({festival_id:code.festival_id,token:code.token});return;}
         const url=new URL('./',location.href);url.hash='tg120-control='+code.festival_id+'.'+code.token;history.replaceState(null,'',url.href);location.reload();return;
       }
-      if(code.kind==='remote'){const url=new URL('./',location.href);url.searchParams.set('room',code.room);url.searchParams.set('remote','1');location.assign(url.href);}
+      if(code.kind==='remote'){const url=new URL('./',location.href);url.searchParams.set('room',code.room);url.searchParams.set('remote','1');if(code.pair)url.hash=window.TG108_HOST_LEASE.pairFragment(code.pair);location.assign(url.href);}
     }catch{toast('Não foi possível abrir este convite. Confira sua conexão e a validade do QR.',true);}finally{qrRouting=false;}
   }
   function submitScannedLink(event){
