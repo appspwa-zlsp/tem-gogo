@@ -132,3 +132,26 @@
 #tg131-singer-dialog .tg124-sheet-content{position:relative}
 #tg131-singer-close{width:44px;height:44px;top:12px;right:12px}
 #tg131-singer-dialog h2{margin-inline-end:48px}
+
+/* C120.31b — stable two-action rows, including small phones and favorites. */
+:is(#catalog-list,#guest-library,#stage-library,#search-results,#host-results,#tg07-external-results) .tg131-track.tg123-track{
+ grid-template-columns:minmax(0,56px) minmax(0,1fr) 44px!important;
+ grid-template-areas:"cover info info" "toggle toggle curation"!important;
+ grid-template-rows:auto auto!important;gap:8px!important;min-height:0!important;
+}
+:is(#catalog-list,#guest-library,#stage-library,#search-results,#host-results,#tg07-external-results) .tg131-track.tg123-track:has(>.tg-r16-curation[open]){
+ grid-template-areas:"cover info info" "toggle toggle toggle" "curation curation curation"!important;grid-template-rows:auto auto auto!important;
+}
+:is(#catalog-list,#guest-library,#stage-library,#search-results,#host-results,#tg07-external-results) .tg131-track.tg123-track:not(:has(>.tg-r16-curation)){
+ grid-template-areas:"cover info info" "toggle toggle toggle"!important;
+}
+html :is(#catalog-list,#guest-library,#stage-library,#search-results,#host-results,#tg07-external-results) .tg131-track>.tg131-actions{
+ grid-area:toggle!important;display:flex!important;flex-wrap:wrap!important;justify-content:stretch!important;gap:6px!important;width:100%!important;min-width:0!important;max-width:100%!important;
+}
+html :is(#catalog-list,#guest-library,#stage-library,#search-results,#host-results,#tg07-external-results) .tg131-track>.tg131-actions>.tg123-track-toggle{
+ flex:1 1 72px!important;min-width:0!important;max-width:none!important;height:auto!important;min-height:44px!important;white-space:normal!important;padding:6px 8px!important;line-height:1.25!important;
+}
+html :is(#catalog-list,#guest-library,#stage-library,#search-results,#host-results,#tg07-external-results) .tg131-track>.tg131-actions>.tg131-sing{
+ background:var(--tg-cta,#d7ff8b)!important;color:var(--tg-on-primary,#21132e)!important;border-radius:12px!important;
+}
+html :is(#catalog-list,#guest-library,#stage-library,#search-results,#host-results,#tg07-external-results) .tg131-track>.tg131-actions>.tg131-sing::before{content:none!important}

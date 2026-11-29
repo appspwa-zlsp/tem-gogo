@@ -2804,7 +2804,7 @@
     if(state.role==='host'){
       if(signal.kind==='host-remote'){if(from===state.room.owner_id&&signal._ownerDevice===true)await handleRemoteCommand(data,signal.created_at);return;}
       if(signal.kind==='stage-recado'){await syncPartyMessages();return;}
-      if(signal.kind==='stage-profile'&&Object.hasOwn(AVATARS,data.avatar)){state.avatars.set(from,data.avatar);showHostCommand();renderPreflightHost();tg131Active?.refresh();if(data.tg131RosterRequest)void tg131ReplyRoster(from,data.tg131RosterRequest,scope);return;}
+      if(signal.kind==='stage-profile'&&Object.hasOwn(AVATARS,data.avatar)){const changed=state.avatars.get(from)!==data.avatar;state.avatars.set(from,data.avatar);if(changed||!data.tg131RosterRequest){showHostCommand();renderPreflightHost();tg131Active?.refresh();}if(data.tg131RosterRequest)void tg131ReplyRoster(from,data.tg131RosterRequest,scope);return;}
       if(signal.kind==='stage-ready-status'&&state.preflight?.song.id===data.songId&&state.preflight.token===data.token&&isSinger(state.preflight.song,from)){
         if(AVATARS[data.avatar])state.avatars.set(from,data.avatar);
         state.preflight.statuses.set(from,{mic:data.mic===true,ready:data.ready===true&&data.mic===true,at:Date.now()});
@@ -3922,7 +3922,7 @@ function catalogCard(item,host){
     }
     const hint=document.createElement('small');hint.textContent='A Central revisará sua sugestão.';details.append(hint);
   }
-  const classic=tg131Classic();
+  const classic=tg131Classic();if(classic)card.classList.add('tg131-track');
   const toggle=document.createElement('button');toggle.type='button';toggle.className='tg123-track-toggle';
   const sing=classic?document.createElement('button'):null;if(sing){sing.type='button';sing.className='tg123-track-toggle tg131-sing';sing.textContent='Cantar';sing.setAttribute('aria-label','Cantar '+item.title);sing.addEventListener('click',()=>{if(tg07Current(scope))void addSearchedVideo({id:videoId,title:item.title},host,sing,card,'solo',[]);});}
   toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-label','Escolher formato para '+item.title);toggle.textContent=state.room?.room_mode==='solo'?'+ Lista':'+ Fila';if(state.room?.room_mode==='solo'){toggle.removeAttribute('aria-expanded');toggle.setAttribute('aria-label','Adicionar '+item.title+' à minha lista');}
@@ -3948,7 +3948,7 @@ function catalogCard(item,host){
       const title=document.createElement('span');title.textContent=member.display_name||'Participante';label.append(input,photo,title);people.append(label);
     }
   }
-  const formats=state.room?.room_mode==='solo'?[['solo','🎤 Solo']]:[['solo','🎤 Solo'],['duet','🎤🎤 Dueto'],['group','👥 Grupo']];
+  const formats=classic?[]:state.room?.room_mode==='solo'?[['solo','🎤 Solo']]:[['solo','🎤 Solo'],['duet','🎤🎤 Dueto'],['group','👥 Grupo']];
   for(const [mode,label] of formats){
     const option=document.createElement('button');option.type='button';option.className='tg123-mode';option.textContent=label;option.dataset.mode=mode;option.setAttribute('aria-pressed',String(mode==='solo'));
     option.addEventListener('click',()=>{chosen=mode;
@@ -3976,7 +3976,7 @@ function catalogCard(item,host){
       const sheet=$('tg124-choice-dialog'),slot=$('tg124-choice-slot');if(!sheet||!slot||sheet.open)return;
       if(tg120QueueWrite&&tg07Current(tg120QueueWrite.scope)){toast('Aguarde a confirmação da música.');return;}
       const picker=tg131MountPicker(slot,scope,(partners,button)=>void addSearchedVideo({id:videoId,title:item.title},host,button,card,partners.length===1?'duet':'group',partners));
-      $('tg124-choice-title').textContent=item.title;toggle.setAttribute('aria-expanded','true');
+      sheet.querySelector('h2').textContent='Quem vai cantar com você?';$('tg124-choice-title').textContent=item.title;toggle.setAttribute('aria-expanded','true');
       sheet.addEventListener('close',()=>{tg131UnmountPicker(picker);if(!sheet.open)slot.replaceChildren();toggle.setAttribute('aria-expanded','false');},{once:true});sheet.showModal();return;
     }
     const opening=expanded.hidden;
@@ -3987,7 +3987,7 @@ function catalogCard(item,host){
       if(sheet){
         const slot=$('tg124-choice-slot');slot.replaceChildren(expanded);expanded.hidden=false;
         sheet.addEventListener('close',()=>{if(slot.contains(expanded)){card.append(expanded);expanded.hidden=true;toggle.setAttribute('aria-expanded','false');}},{once:true});
-        renderPartners();$('tg124-choice-title').textContent=item.title;sheet.showModal();modes.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+        renderPartners();sheet.querySelector('h2').textContent='Como vai ser o show?';$('tg124-choice-title').textContent=item.title;sheet.showModal();modes.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
         return;
       }
       add.focus({preventScroll:true});
@@ -3995,7 +3995,7 @@ function catalogCard(item,host){
   });
   const actions=document.createElement('div');actions.className='tg26-track-actions';const f=tg26FavoriteState();
   if(f.uid){const fav=document.createElement('button');fav.type='button';fav.className='tg26-favorite';fav.dataset.tg26Favorite=videoId;fav.dataset.tg26Uid=f.uid;fav.dataset.title=item.title;fav.textContent=f.items.has(videoId)?'♥':'♡';fav.disabled=f.status!=='ready'||f.writes.has(videoId);fav.setAttribute('aria-pressed',String(f.items.has(videoId)));fav.setAttribute('aria-label',(f.items.has(videoId)?'Remover dos favoritos: ':'Favoritar: ')+item.title);fav.addEventListener('click',()=>void tg26ToggleFavorite(item,f));actions.append(fav);}
-  actions.prepend(toggle);if(sing){actions.prepend(sing);actions.classList.add('tg131-actions');}card.append(cover,info,actions);if(curation)card.append(curation);card.append(expanded);return card;
+  actions.prepend(toggle);if(sing){actions.prepend(sing);actions.classList.add('tg131-actions');}card.append(cover,info,actions);if(curation)card.append(curation);if(!classic)card.append(expanded);return card;
 }
 
 function renderCatalog(){
