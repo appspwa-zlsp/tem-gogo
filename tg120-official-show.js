@@ -90,7 +90,7 @@ async function refresh(confirmed=null){
  const x=scene(m,w);if(!x){clear();return;}shown=a;at=Date.now();currentSnapshot=w;paint(x,a);void speak(a,m,w);
  }catch{if(job===k)clear();}finally{clearTimeout(timer);if(job===k)job=null;}
 }
-root.TG120_STAGE_SHOW=Object.freeze({refresh,clear,isSpeaking:()=>!!voice});
+root.TG120_STAGE_SHOW=Object.freeze({refresh,clear,isSpeaking:()=>!!voice,isCuePending:()=>!!(pending||voice)});
 setInterval(()=>{if(!shown)return;if(!valid(shown)){clear();return;}if(layer){const el=layer.querySelector('[data-tg120-vote-end]');if(el)el.textContent=Math.max(0,Math.ceil((Date.parse(el.dataset.tg120VoteEnd)-Date.now())/1000))+' s';}if(voice&&(!root.TG74_DIVA_STUDIO?.isUnlocked()||root.TG74_DIVA_STUDIO?.getAuto()!==true))stopVoice();},500);
 root.addEventListener('offline',clear);root.addEventListener('pagehide',clear);
 })(typeof window==='object'?window:globalThis);

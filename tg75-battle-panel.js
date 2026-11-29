@@ -209,7 +209,7 @@ const voteFresh=()=>navigator.onLine!==false&&online()&&voteVerifiedAt!==null&&p
 // C29: identidade da tentativa e do palco é metadado local, nunca altera o contrato RPC.
 const matchTab=()=>tab==='classificatoria'||tab==='chave';
 const matchActions=new Set(['bind_live','capture_performance','invalidate_performance','retry_invalidated','open_vote']);
-const matchFingerprint=s=>JSON.stringify([s?.festival?.id,s?.festival?.state,s?.festival?.state_version,s?.permissions?.controller,(s?.matches||[]).map(m=>[m.id,m.attempt_no,m.state,m.contestant_a_member_id,m.contestant_b_member_id]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))),(s?.bindings||[]).map(b=>[b.id,b.match_id,b.attempt_no,b.state,b.room_id,b.song_id]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))),(s?.members||[]).map(m=>[m.id,m.user_id,m.status]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]);
+const matchFingerprint=s=>JSON.stringify([s?.festival?.id,s?.festival?.state,s?.festival?.state_version,s?.permissions?.controller,(s?.matches||[]).map(m=>[m.id,m.attempt_no,m.state,m.contestant_a_member_id,m.contestant_b_member_id,m.winner_name,m.name_a,m.name_b]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))),(s?.bindings||[]).map(b=>[b.id,b.match_id,b.attempt_no,b.state,b.room_id,b.song_id]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))),(s?.members||[]).map(m=>[m.id,m.user_id,m.status]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]);
 function mayMatchAction(action,p){
  if(!matchActions.has(action))return true;
  if(!voteFresh()||!ctrl()||!['qualifying','bracket'].includes(state())||!Number.isSafeInteger(p._attempt)||p._attempt<1)return false;
@@ -446,6 +446,16 @@ function stageCard(){if(!ctrl()||!snap)return '';if(!tg133StageReady(snap))retur
 }
 
 function tg120Wait(title,line,extra=''){return '<section class="tg120-wait"><img src="./diva-busto.png" alt="Diva Gogó"><h3 id="tg113-step-heading">'+esc(title)+'</h3><p>'+esc(line)+'</p>'+extra+'</section>';}
+function tgFestivalParticipantOrder(){
+ if(!voteFresh()||!['qualifying','bracket'].includes(state()))return '';
+ const ms=(snap.matches||[]).filter(x=>state()==='qualifying'?x.kind==='qualifier':x.kind!=='qualifier');
+ if(!ms.length)return '';
+ const now=ms.find(x=>['singing','voting','result_pending','postponed'].includes(x.state))||ms.find(x=>x.state==='ready');
+ const status={singing:'Cantando agora',result_pending:'Preparando votação',voting:'Votação',postponed:'Em pausa',completed:'Concluída',resolved:'Concluída',cancelled:'Cancelada'};
+ const rows=ms.map((x,i)=>'<div class="tg135-order" data-active="'+(x.id===now?.id)+'"><b>'+String(i+1).padStart(2,'0')+'</b><div><strong>'+esc(x.name_a||'A definir')+(x.name_b?' × '+esc(x.name_b):'')+'</strong><small>'+esc(status[x.state]||(x.id===now?.id?'Próxima apresentação':'Aguardando'))+(x.winner_name&&['completed','resolved'].includes(x.state)?' · '+esc(x.winner_name)+' avançou':'')+'</small></div></div>').join('');
+ const official=tg120Official?.f===festivalId&&tg120Official.state===state()&&String(tg120Official.version)===String(version())?tg120Official:null;
+ return '<section class="tg135-lineup"><h3>'+ (state()==='qualifying'?'Ordem das apresentações':'Grade de Batalhas')+'</h3>'+rows+(state()==='bracket'&&official?.plan?window.TG120_OFFICIAL_SHOW.bracket(official):'')+'</section>';
+}
 function tg120Participant(){
  const m=me();if(!m||m.status==='pending')return tg120Wait('Você chegou!','Aguarde a produção confirmar sua entrada.');
  if(m.status!=='approved')return tg120Wait('Entrada não confirmada','Converse com o anfitrião.');
@@ -611,7 +621,7 @@ function tg121Paint(){
  menu.setAttribute('aria-expanded',String(menuOpen));menu.textContent=menuOpen?'✕ Etapas':'☰ Etapas';
  const personal=controller&&!!me()&&me().status==='approved'&&(me().is_competitor===true||tg121Personal||(snap?.voting_windows||[]).some(w=>['open','paused','closed'].includes(w.state)&&w.eligible===true))&&!['recuperacao'].includes(tab),nav=personal?'<nav class="tg121-personal-tabs" aria-label="Participação"><button type="button" class="tg75-button" data-action="production_view" data-kind="local" data-payload="{}" aria-pressed="'+(!tg121Personal)+'">Controle</button><button type="button" class="tg75-button" data-action="personal_view" data-kind="local" data-payload="{}" aria-pressed="'+tg121Personal+'">'+(w?.state==='open'&&w.eligible===true&&!w.my_ballot_submitted?'⭐ Meu voto':ownCompetitor()?'Minha participação':'Meu voto')+'</button></nav>':'';
  const expanded=new Set([...content.querySelectorAll('details[open]')].map(x=>x.querySelector('summary')?.textContent).filter(Boolean));
- content.innerHTML=(live?(participant?tg120Participant():tg121Host()):previewScreen(tab))+nav;
+ content.innerHTML=(live?(participant?tg120Participant()+tgFestivalParticipantOrder():tg121Host()+(tg121Personal?tgFestivalParticipantOrder():'')):previewScreen(tab))+nav;
  for(const d of content.querySelectorAll('details'))if(expanded.has(d.querySelector('summary')?.textContent))d.open=true;
  for(const b of tabs.querySelectorAll('[data-tg75-tab]')){const k=b.dataset.tg75Tab;b.hidden=participant||!snap||(!controller&&!['recuperacao'].includes(k))||(controller&&(['draft','registration'].includes(state())?['classificatoria','chave','votacao','premios'].includes(k):['elenco','playlist'].includes(k)));b.setAttribute('aria-selected',String(k===tab));b.tabIndex=k===tab?0:-1;}
  content.setAttribute('aria-labelledby',content.querySelector('#tg113-step-heading')?'tg113-step-heading':'tg75-battle-title');
