@@ -117,7 +117,7 @@
     const set=(root,selector,value)=>{const e=root.querySelector(selector);if(e&&e.textContent!==value)e.textContent=value;};
     const render=(root,isStage)=>{
       if(root.hidden)return;
-      const m=v?.model,s=v?.workspace,rows=m?window.TG120_OFFICIAL_SHOW.lineup(m):[],phase=m?.state||'';
+      const m=v?.model,s=v?.workspace,rows=m?window.TG120_OFFICIAL_SHOW.lineup(m):[],phase=m?.state||s?.festival?.state||'';
       const current=rows.find(x=>['singing','result_pending','voting','postponed'].includes(x.state))||rows.find(x=>x.state==='ready');
       const windowVote=(s?.voting_windows||[]).find(x=>['open','paused','closed'].includes(x.state)&&!x.result_confirmed);
       const binding=current&&(s?.bindings||[]).find(x=>x.match_id===current.id);
@@ -126,11 +126,13 @@
       set(root,'.tg133-phase',phaseLabel);
       set(root,'.tg133-now',current?current.names.join(' × '):m?'Aguardando a próxima etapa':'Conectando à Batalha…');
       set(root,'.tg133-hit',current?.hit||'');
+      const match=current&&m?.matches?.get(current.id),cast=root.querySelector('.tg133-cast');
+      tg128PaintQueue(cast,match?[match.a,match.b].filter(Boolean).map(id=>{const person=m.people.get(id);return person?.avatar?'<img src="./'+escapeHTML(person.avatar)+'" alt="">':'<span aria-hidden="true">'+escapeHTML((person?.name||'?').slice(0,1))+'</span>';}).join(''):'');
       const status=windowVote?(windowVote.state==='open'?(canVote?'É hora do seu voto!':windowVote.my_ballot_submitted?'Voto registrado.':'Votação em andamento.'):windowVote.state==='paused'?'Votação pausada.':'Aguardando apuração oficial.'):current?.state==='result_pending'?'Avaliação registrada. A produção vai abrir a votação.':current?.state==='singing'?(isStage?'Apresentação ao vivo':'Acompanhe o show.'):current?.state==='postponed'?'Apresentação em pausa.':current?'Prepare-se para a próxima apresentação.':'Aguarde a orientação da Diva.';
       set(root,'.tg133-status',status);
       const vote=root.querySelector('.tg133-open'),label=isStage?(windowVote?'Acompanhar votação':current?.state==='result_pending'?'Abrir votação':current?.state==='singing'&&binding?.state==='bound'&&!state.currentSong?'Confirmar avaliação':current?.state==='ready'?'Preparar apresentação':'Comandar campeonato'):(canVote?'⭐ Votar agora':'Ver Batalha e resultados');
-      if(vote){vote.textContent=label;vote.disabled=!v||!t;}
-      const order=root.querySelector('.tg133-order'),visible=rows.filter(x=>phase==='qualifying'?x.kind==='qualifier':x.kind!=='qualifier');
+      if(vote){if(vote.textContent!==label)vote.textContent=label;vote.disabled=!v||!t||(!isStage&&!!state.localStream);}
+      const order=root.querySelector('.tg133-order'),qualifying=phase==='qualifying'||!rows.some(x=>x.kind!=='qualifier'),visible=rows.filter(x=>qualifying?x.kind==='qualifier':x.kind!=='qualifier');
       const orderHtml=visible.length?visible.map((x,i)=>'<div class="tg133-slot" data-state="'+escapeHTML(x.state)+'"><b>'+String(i+1).padStart(2,'0')+'</b><div><strong>'+escapeHTML(x.names.join(' × '))+'</strong><small>'+escapeHTML(({ready:'Aguardando',singing:'No palco',result_pending:'Avaliação',voting:'Votação',completed:'Concluída',postponed:'Em pausa'})[x.state]||'A definir')+(x.hit?' · '+escapeHTML(x.hit):'')+'</small></div></div>').join(''):'<p>A ordem oficial aparecerá aqui.</p>';
       tg128PaintQueue(order,orderHtml);
       const result=root.querySelector('.tg133-results');let resultHtml='';
@@ -145,11 +147,17 @@
     const scope=tg07Scope(),auth=window.TG_APP_CONTEXT.getDeviceScope(),c=state.client,ticket={};tg133Job=ticket;
     let timer;const same=()=>tg133Job===ticket&&tg07Current(scope)&&auth===window.TG_APP_CONTEXT.getDeviceScope()&&tg120Current()?.generation===t.generation&&!state.emergencyBlocked&&!state.emergencyClosing;
     try{
-      const [show,workspace]=await Promise.race([Promise.all([c.rpc('tg120_show_state',{p_festival:t.festival_id}),c.rpc('tg30_battle_workspace',{p_festival:t.festival_id})]),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),4500);})]);
-      if(!same()||show.error||workspace.error)return;
-      const model=window.TG120_OFFICIAL_SHOW.normalize(show.data,t.festival_id),s=workspace.data;
-      if(s?.workspace_version!==1||s?.festival?.id!==t.festival_id||s.festival.state!==model.state||String(s.festival.state_version)!==String(model.version))return;
-      tg133Model={model,workspace:s,scope,g:t.generation,at:Date.now()};tg133Paint();if(state.role==='remote')tg120PhoneNav();
+      const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve({error:'timeout'}),4500);});
+      const read=name=>Promise.race([Promise.resolve().then(()=>c.rpc(name,{p_festival:t.festival_id})).catch(()=>({error:'unavailable'})),timeout]);
+      const showPending=read('tg120_show_state'),workspace=await read('tg30_battle_workspace');
+      if(!same()||workspace?.error)return;
+      const s=workspace.data;if(s?.workspace_version!==1||s?.festival?.id!==t.festival_id)return;
+      // A valid ballot is independent of the optional cinematic display read.
+      const previous=tg133Model?.model,prior=previous&&previous.f===t.festival_id&&previous.state===s.festival.state&&String(previous.version)===String(s.festival.state_version)?previous:null;
+      tg133Model={model:prior,workspace:s,scope,g:t.generation,at:Date.now()};tg133Paint();if(state.role==='remote')tg120PhoneNav();
+      const show=await showPending;if(!same())return;
+      let model=null;try{if(!show?.error){const x=window.TG120_OFFICIAL_SHOW.normalize(show.data,t.festival_id);if(x.state===s.festival.state&&String(x.version)===String(s.festival.state_version))model=x;}}catch{}
+      tg133Model={model,workspace:s,scope,g:t.generation,at:Date.now()};tg133Paint();
       if(state.role==='guest'&&!callActive()&&!state.localStream&&!document.querySelector('dialog[open]')){
         const v=(s.voting_windows||[]).find(x=>x.state==='open'&&x.eligible===true&&x.my_ballot_submitted!==true&&Date.parse(x.deadline_at)>Date.now());
         if(v&&v.id!==tg120PhoneVote&&(!tg133VoteAttempt||tg133VoteAttempt.id!==v.id||Date.now()-tg133VoteAttempt.at>=12000)){
