@@ -94,3 +94,8 @@
 #tg75-battle-panel[data-tg120-working=true] #tg75-battle-content button:not([data-tg120-pending=true]){opacity:.6;pointer-events:none}
 @keyframes tg120-wait{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#tg75-feedback[data-tone=pending]::before,[data-tg120-pending=true]::before{animation:none}}
+
+/* C120.26: shared notices in the visible dialog. */
+.tg120-inline-notice{display:none;position:sticky;top:0;z-index:20;margin:8px;padding:10px 12px;border:1px solid #6ebc91;border-radius:10px;background:var(--tg-surface,#291b3b);color:var(--tg-text,#fff);font-size:.92rem;line-height:1.4;overflow-wrap:anywhere;pointer-events:none}
+.tg120-inline-notice.visible{display:block}
+.tg120-inline-notice.error{border-color:#e7a0a0}
