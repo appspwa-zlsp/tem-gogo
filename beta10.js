@@ -2,8 +2,8 @@
 (()=>{'use strict';
 const AV={urbano:'./cantor-urbano.png',esporte:'./cantor-esporte.png',ruiva:'./cantora-ruiva.png',oculos:'./cantora-oculos.png'};
 const $=id=>document.getElementById(id);let active='profile',profile=null,profileOwner=null,profileEpoch=0,picture=null,crop={zoom:1,x:0,y:0},drag=null,lastTicketReply='';
-const bridge=()=>window.TG_BETA_BRIDGE?.();const err=e=>String(e?.message||e||'Falha inesperada').replace(/^.*(relation .*does not exist).*$/i,'Módulo ainda não instalado no Supabase.');
-function status(msg){$('tg-beta-feedback').textContent=msg;}
+const bridge=()=>window.TG_BETA_BRIDGE?.();const err=e=>window.TG120_FEEDBACK.error(e,'profile');
+function status(msg){$('tg-beta-feedback').textContent=window.TG120_FEEDBACK.text(msg);}
 function account(){const b=bridge();return b?.user&&!b.isAnonymous(b.user)&&b.client?b:null;}
 function showDialog(tab='profile'){const d=$('tg-beta-dialog');if(!account()){showAccountGate(tab);return;}if(!d.open)d.showModal();}
 function showAccountGate(){
@@ -218,7 +218,7 @@ async function saveProfile(){
  }
  function tg103OpenOwn(){const b=account();if(!b){showAccountGate();return;}void openPerson(b.user.id,'self');}
  async function loadRanking(){if(window.TG115_UI?.enabled()&&!await window.TG115_UI.socialStatus())return;const b=account();if(!b||b.room)return;const epoch=profileEpoch;const root=$('tg-beta-rank-list');root.replaceChildren();status('Consultando ranking público…');try{const {data,error}=await b.client.rpc('tg_rankings_public');if(error)throw error;if(epoch!==profileEpoch||account()?.user.id!==b.user.id||bridge()?.room)return;rankedProfileIds.clear();(data||[]).forEach((p,i)=>{if(p.user_id)rankedProfileIds.add(p.user_id);appendPerson(root,p,`#${i+1} · ${(Number(p.average_score)/20).toFixed(1)} ★ · ${p.performances} apresentações recentes`,id=>openPerson(id,'ranking'));});if(!data?.length)text(root,'Ainda não existem participantes elegíveis com pelo menos três apresentações.');status('');}catch(e){status('⚠ '+err(e));}}
-async function loadNotices(){const b=account();if(!b)return;const {data,error}=await b.client.from('tg_maintenance').select('mode,message,updated_at').eq('id',true).maybeSingle();if(error){status('⚠ '+err(error));return;}$('tg-beta-maint-info').textContent=data?.mode==='normal'?'Sistema em operação normal.':`Estado: ${data?.mode||'não verificado'} · ${data?.message||'Sem observação'}`;status('');}
+async function loadNotices(){const b=account();if(!b)return;const {data,error}=await b.client.from('tg_maintenance').select('mode,message,updated_at').eq('id',true).maybeSingle();if(error){status('⚠ '+err(error));return;}$('tg-beta-maint-info').textContent=data?.mode==='normal'?'Sistema em operação normal.':`Estado: ${{aviso:'Aviso',sem_novas_salas:'Novas festas em pausa',emergencia:'Pausa geral'}[data?.mode]||'Não verificado'} · ${window.TG120_FEEDBACK.text(data?.message||'Sem observação')}`;status('');}
 async function loadPartyMessages(){const b=account(),root=$('tg-beta-recent-messages');if(!b?.room){root.textContent='Entre em uma festa para consultar os recados.';return;}root.textContent='Consultando recados…';const {data,error}=await b.client.from('tg_party_messages').select('id,nickname,body,status,created_at').eq('room_id',b.room.id).order('created_at',{ascending:false}).limit(30);if(error){root.textContent='Histórico não disponível: '+err(error);return;}root.replaceChildren();for(const m of data||[]){const row=document.createElement('div');row.className='tg-beta-request';const info=document.createElement('div');info.append(text(document.createElement('strong'),m.nickname),text(document.createElement('p'),m.body));row.append(info);const btn=document.createElement('button');btn.type='button';btn.textContent='Denunciar';btn.addEventListener('click',()=>{$('tg-beta-report-message').value=m.id;$('tg-beta-report-reason').focus();});row.append(btn);root.append(row);}if(!data?.length)root.textContent='Ainda não há recados registrados nesta festa.';}
 let maintenanceWasBlocked=false,maintenanceSerial=0;
 async function checkMaintenance(){
@@ -229,7 +229,7 @@ async function checkMaintenance(){
   const config={aviso:{badge:'AVISO',title:'A Diva está preparando novidades',detail:'Estamos atualizando os bastidores. Você pode continuar cantando normalmente.'},sem_novas_salas:{badge:'NOVAS SALAS',title:'Novas festas em pausa',detail:'Quem já está em uma festa pode continuar normalmente.'},emergencia:{badge:'PAUSA GERAL',title:'O show está temporariamente pausado',detail:'A manutenção está ativa. A apresentação e os controles ficam indisponíveis por enquanto.'}};
   const c=config[data.mode];const raw=String(data.message||'').trim();
   const generic=/^(?:Aviso de atualização:\s*)?Estamos trabalhando para melhorar sua festa\.?$/i.test(raw);
-  const msg=!raw||generic?(c?.detail||'O Tem Gogó está em manutenção.'):raw;
+  const msg=!raw||generic?(c?.detail||'O Tem Gogó está em manutenção.'):window.TG120_FEEDBACK.text(raw);
   if(data.mode==='emergencia'){
     banner.hidden=true;const d=$('tg-beta-emergency');if(!d)return;
     $('tg-beta-emergency-message').textContent=msg;
