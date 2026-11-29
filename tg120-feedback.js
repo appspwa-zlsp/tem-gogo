@@ -13,7 +13,7 @@ function error(err,context=''){
  if(/rate.limit|too many requests|429|TG30_MUSIC_WAIT/i.test(s))return 'Muitas tentativas. Aguarde um pouco antes de tentar novamente.';
  if(/TG120_ACTIVE_SHOW/i.test(s))return 'Aguarde a apresentação ou a votação terminar.';
  if(/TG120_PAIR_OCCUPIED/i.test(s))return 'Outra telona está vinculada. Use o controle autorizado ou recupere o acesso.';
- if(/TG120_RECOVERY|AAL2|MFA/i.test(s))return 'Confirme sua identidade na área de segurança da conta.';
+ if(/TG120_RECOVERY|AAL2|MFA/i.test(s))return 'A operação não foi autorizada. Confira o controle da festa e tente atualizar.';
  if(/TG30_MODE_PROGRAMMED|maintenance|manuten[cç][aã]o/i.test(s))return 'O aplicativo ou este modo está em manutenção. Aguarde a liberação.';
  if(/23505|duplicate key|already exists/i.test(s))return context==='profile'?'Este nome de usuário já está em uso. Escolha outro.':'Já existe um registro para esta ação. Confira a lista antes de repetir.';
  if(/NotAllowedError|PermissionDeniedError|permission dismissed|microphone permission/i.test(String(err?.name||'')+' '+msg))return context==='camera'?'Permita o uso da câmera ou cole o link do convite.':'Permita o uso do microfone nas configurações do navegador.';
