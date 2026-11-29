@@ -177,3 +177,13 @@ html :is(#catalog-list,#guest-library,#stage-library,#search-results,#host-resul
 #guest .tg132-position strong{font-size:16px;overflow-wrap:anywhere}
 #guest .tg132-position span{font-size:14px;overflow-wrap:anywhere}
 #guest #tg132-show .button{min-height:48px}
+
+/* F05Ab — upcoming notice remains visible inside the catalog; position follows the queue. */
+#catalog-dialog .tg132-return-bar{align-items:center;justify-content:space-between;gap:8px}
+#catalog-dialog #tg132-catalog-next[hidden]{display:none!important}
+#catalog-dialog #tg132-catalog-next:not([hidden]){display:grid;gap:3px;min-width:0;flex:1;overflow-wrap:anywhere;color:var(--tg-text,var(--text));font-size:12px}
+#catalog-dialog #tg132-catalog-next strong{font-size:13px}
+#catalog-dialog .tg132-return-bar:has(#tg132-catalog-next[hidden]){justify-content:flex-end}
+#guest #tg132-position[hidden]{display:none!important}
+#guest #tg132-position:not([hidden]){margin-top:12px}
+@media(max-width:365px){#catalog-dialog #catalog-close.tg132-return{font-size:12px!important;padding:7px 9px!important}}
