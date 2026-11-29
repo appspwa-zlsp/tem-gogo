@@ -357,10 +357,10 @@
   function renderRemoteQueue(){
     const list=$('tg19-remote-queue-list');if(!list||state.role!=='remote')return;
     const pending=state.songs.filter(song=>song.status==='queued');
-    list.innerHTML=pending.length?pending.map((song,index)=>`<article class="tg19-remote-queue-item">
+    tg128PaintQueue(list,pending.length?pending.map((song,index)=>`<article class="tg19-remote-queue-item">
       <div class="tg19-remote-queue-name"><small>#${index+1} · ${escapeHTML(songSingerLabel(song))}</small><strong>${escapeHTML(song.title)}</strong></div>
       <div class="tg19-remote-queue-actions"><button class="button button-primary" type="button" data-tg19-prepare="${song.id}">🎬 Preparar</button><button class="button button-soft" type="button" data-tg19-remove="${song.id}" aria-label="Remover música da fila">✕</button></div>
-    </article>`).join(''):'<p class="tg19-remote-queue-empty">A fila está vazia. Toque em Músicas para adicionar uma apresentação.</p>';
+    </article>`).join(''):'<p class="tg19-remote-queue-empty">A fila está vazia. Toque em Músicas para adicionar uma apresentação.</p>');
   }
   async function remoteRemoveSong(songId){
     if(state.role!=='remote'||state.user?.id!==state.room?.owner_id)return;
@@ -2259,10 +2259,12 @@
       const el=$(host?'host-duet-partner':'guest-duet-partner');if(!el)continue;
       const previous=el.value;
       const choices=state.members.filter(m=>m.user_id!==state.user?.id);
+      const prefix=host?'host':'guest';const group=$(prefix+'-group-members');
+      const signature=tg128PeopleSignature(choices);
+      if(tg128PeoplePaint.get(el)===signature&&el.options.length===choices.length+1&&group.children.length===choices.length)continue;
       el.replaceChildren(new Option(choices.length?'Escolha o outro cantor':'Ainda não há outra pessoa na sala',''));
       for(const m of choices)el.add(new Option(m.display_name,m.user_id));
       if(choices.some(m=>m.user_id===previous))el.value=previous;
-      const prefix=host?'host':'guest';const group=$(prefix+'-group-members');
       const selected=new Set([...group.querySelectorAll('input:checked')].map(c=>c.value));
       group.replaceChildren();
       for(const member of choices){
@@ -2274,6 +2276,7 @@
         else symbol.textContent=String(member.display_name||'?').trim().charAt(0).toUpperCase();
         label.append(input,symbol,document.createTextNode(member.display_name));group.append(label);
       }
+      tg128PeoplePaint.set(el,signature);
     }
   }
   function chosenSingers(host){
@@ -2337,15 +2340,27 @@
   }
   function renderAll(){renderQueue();renderMembers();if(state.role==='host'){renderMics();renderStageRanking();renderLiveScore();renderPreflightHost();}}
   function renderMembers(){if(state.role==='host')$('stage-count').textContent=`👥 ${state.members.length+(state.members.some(m=>m.user_id===state.room?.owner_id)?0:1)} na festa`;}
+  // C120.28: preserve live DOM when the confirmed presentation has not changed.
+  const tg128QueuePaint=new WeakMap(),tg128PeoplePaint=new WeakMap();
+  function tg128PaintQueue(node,html){
+    if(!node)return;
+    const previous=tg128QueuePaint.get(node);
+    if(previous?.epoch===tg07SessionEpoch&&previous.html===html&&node.innerHTML===previous.dom)return;
+    node.innerHTML=html;
+    tg128QueuePaint.set(node,{epoch:tg07SessionEpoch,html,dom:node.innerHTML});
+  }
+  function tg128PeopleSignature(choices){
+    return JSON.stringify([tg07SessionEpoch,state.user?.id,choices.map(m=>[m.user_id,m.display_name,state.avatars.get(m.user_id)||null])]);
+  }
   function renderQueue() {
     tg94PaintBis();const songs=state.songs.filter(s=>s.status==='playing'||s.status==='queued');
     if(state.role==='host') {
       $('queue-counter').textContent=`${songs.filter(s=>s.status==='queued').length} MÚSICAS`;
-      $('queue-list').innerHTML=songs.length?songs.map((s,i)=>`<div class="queue-item ${s.status==='playing'?'playing':''}"><div class="queue-num">${s.status==='playing'?'♫':String(i+1).padStart(2,'0')}</div><div class="queue-text"><strong>${escapeHTML(s.title)}</strong><small>${state.room?.room_mode==='solo'?(s.status==='playing'?'● Tocando':'Na sua lista'):(s.status==='playing'?'● Tocando • ':'')+escapeHTML(songSingerLabel(s))}</small></div>${s.status==='queued'?`<span class="queue-actions"><button class="queue-play" type="button" data-play-song="${s.id}" aria-label="Tocar esta música">▶</button><button class="queue-remove" type="button" data-remove-song="${s.id}" aria-label="Remover esta música">✕</button></span>`:'<span class="queue-play">ON</span>'}</div>`).join(''):'<div class="queue-empty">'+(state.room?.room_mode==='solo'?'Escolha sua primeira música. 🎶':'A fila ainda tá vazia. Mostre o QR Code! 🎶')+'</div>';
+      tg128PaintQueue($('queue-list'),songs.length?songs.map((s,i)=>`<div class="queue-item ${s.status==='playing'?'playing':''}"><div class="queue-num">${s.status==='playing'?'♫':String(i+1).padStart(2,'0')}</div><div class="queue-text"><strong>${escapeHTML(s.title)}</strong><small>${state.room?.room_mode==='solo'?(s.status==='playing'?'● Tocando':'Na sua lista'):(s.status==='playing'?'● Tocando • ':'')+escapeHTML(songSingerLabel(s))}</small></div>${s.status==='queued'?`<span class="queue-actions"><button class="queue-play" type="button" data-play-song="${s.id}" aria-label="Tocar esta música">▶</button><button class="queue-remove" type="button" data-remove-song="${s.id}" aria-label="Remover esta música">✕</button></span>`:'<span class="queue-play">ON</span>'}</div>`).join(''):'<div class="queue-empty">'+(state.room?.room_mode==='solo'?'Escolha sua primeira música. 🎶':'A fila ainda tá vazia. Mostre o QR Code! 🎶')+'</div>');
     }
     if(isPhoneSingerRole()) {
       if(state.role==='remote'){syncGuestTurn(songs.find(s=>s.status==='playing')||null);renderRemote();return;}
-      $('guest-queue-list').innerHTML=songs.length?songs.map((s,i)=>`<div class="mobile-queue-item"><span class="number">${s.status==='playing'?'♫':i+1}</span><span class="title"><strong>${escapeHTML(s.title)}</strong><small>${escapeHTML(songSingerLabel(s))}</small></span><span>${s.status==='playing'?'🔊':'🎵'}</span></div>`).join(''):'<p style="color:var(--muted);font-size:13px">Sem músicas ainda. Que tal escolher a primeira? 🎤</p>';
+      tg128PaintQueue($('guest-queue-list'),songs.length?songs.map((s,i)=>`<div class="mobile-queue-item"><span class="number">${s.status==='playing'?'♫':i+1}</span><span class="title"><strong>${escapeHTML(s.title)}</strong><small>${escapeHTML(songSingerLabel(s))}</small></span><span>${s.status==='playing'?'🔊':'🎵'}</span></div>`).join(''):'<p style="color:var(--muted);font-size:13px">Sem músicas ainda. Que tal escolher a primeira? 🎤</p>');
       setGuestNowPlaying(songs.find(s=>s.status==='playing')||null);
       syncGuestTurn(songs.find(s=>s.status==='playing')||null);renderGuestPreflight();
     }
@@ -4880,11 +4895,12 @@ function renderFullCatalog(){
     $('queue-list').addEventListener('click',async e=>{
       const remove=e.target.closest('[data-remove-song]');
       if(remove){
-        const target=state.songs.find(s=>s.id===remove.dataset.removeSong);
+        const scope=tg07Scope(),target=state.songs.find(s=>s.id===remove.dataset.removeSong&&s.status==='queued');
         if(!target||!await window.TG_UI.confirm('Tirar esta música da fila?',{title:'Organizar fila',confirmText:'Remover música',danger:true}))return;
-        callRPC('karaoke_remove_song',{p_room:state.room.id,p_song:target.id})
-          .then(()=>{toast('Música retirada da fila.');queueChanged();})
-          .catch(err=>toast(humanError(err),true));
+        if(!tg07Current(scope)||state.role!=='host'||state.emergencyBlocked||state.emergencyClosing||!state.songs.some(s=>s.id===target.id&&s.status==='queued'))return;
+        callRPC('karaoke_remove_song',{p_room:scope.room,p_song:target.id})
+          .then(()=>{if(tg07Current(scope)){toast('Música retirada da fila.');queueChanged();}})
+          .catch(err=>{if(tg07Current(scope))toast(humanError(err),true);});
         return;
       }
       const button=e.target.closest('[data-play-song]');if(button){const song=state.songs.find(s=>s.id===button.dataset.playSong);if(song)void prepareSong(song);}
