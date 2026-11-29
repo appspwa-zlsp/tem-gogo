@@ -1799,7 +1799,7 @@
         holdInvitation(returnRoom);if(!await tryResumeMembership(returnRoom))await tg115RegisteredInvite(returnRoom);return;
       }
       await openLobby();
-    }catch(err){$('auth-state').textContent=humanError(err);toast(humanError(err),true);}finally{setLoading(button,false);}
+    }catch(err){$('auth-state').setAttribute('role','status');$('auth-state').textContent=humanError(err);}finally{setLoading(button,false);}
   }
   // Reenvio de confirmação: sem senha, sem criar outra conta, sem revelar existência de cadastro.
   let tg30ResendUntil=0, tg30Resending=false;
@@ -2083,7 +2083,7 @@
   let tgR15SyncTicket=null;
   async function refreshRoomSnapshot(){
     if(state.emergencyBlocked||state.emergencyClosing||!state.room)return;
-    if(Date.now()-state.catalogFetchedAt>45000)void loadCatalog();
+    if(!document.hidden&&!$('catalog-dialog')?.open&&!$('song-dialog')?.open&&!$('tg124-choice-dialog')?.open&&Date.now()-state.catalogFetchedAt>=180000)void loadCatalog();
     if(tgR15SyncTicket&&tg07Current(tgR15SyncTicket.scope)){state.syncQueued=true;return;}
     const roomId=state.room.id,scope=tg07Scope(),ticket={scope};tgR15SyncTicket=ticket;state.syncRunning=true;
     try{
@@ -3763,7 +3763,7 @@ async function loadCatalog(force=false){
     state.catalogError=null;tg39CatalogRetryAt=0;
     state.catalogFetchedAt=Date.now();
     renderCatalog();
-    if($('catalog-dialog')?.open)renderFullCatalog();
+    if($('catalog-dialog')?.open&&!$('tg124-choice-dialog')?.open)renderFullCatalog();
     return state.catalog;
   })();
   state.catalogLoading=task;
@@ -3922,7 +3922,7 @@ function tg05RenderGenreNav(){
   for(const btn of strip.querySelectorAll('button')){const code=btn.dataset.genre,n=code==='all'?totalMatches:code==='favorites'||code==='played'?catalogResults(state.catalogQuery,code).length:counts.get(code)||0;btn.setAttribute('aria-pressed',String(btn.dataset.filter===state.catalogFilter));btn.title=n+' música(s) na busca atual';}
 }
 function renderFullCatalog(){
-  if(!$('catalog-dialog')?.open)return;
+  if(!$('catalog-dialog')?.open||$('tg124-choice-dialog')?.open||tg120QueueWrite&&tg07Current(tg120QueueWrite.scope))return;
   tg05RenderGenreNav();
   const items=catalogResults(state.catalogQuery,state.catalogFilter);
   const total=state.catalogFilter==='favorites'?tg26FavoriteState().items.size:state.catalog.length;
@@ -3993,7 +3993,7 @@ function renderFullCatalog(){
       if(!video_id||title.length<3||title.length>120){toast('Corrija a linha: '+line.slice(0,35),true);return;}
       items.push({video_id,title});
     }
-    const btn=$('playlist-import-submit');setLoading(btn,true,'Importando...');
+    const btn=$('playlist-import-submit');if(btn.disabled)return;setLoading(btn,true,'Importando…');
     try{
       const saved=await callRPC('karaoke_seed_playlist',{p_room:state.room.id,p_items:items});
       toast('🎤 '+saved+' indicações cadastradas! A reprodução será verificada durante a festa.');
