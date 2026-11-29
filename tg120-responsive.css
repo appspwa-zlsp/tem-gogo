@@ -215,3 +215,10 @@ body[data-tg133-battle=yes] #stage #tg133-stage{grid-column:2;grid-row:1}
 #guest #tg133-guest:not([hidden]){display:grid;gap:12px;margin:12px 0}
 body.tg103-mic-focus #guest #tg133-guest,body.tg18-singing #guest #tg133-guest{display:none!important}
 @media(max-width:780px){body[data-tg133-battle=yes] #stage[data-tg50-ready] .stage-main>.screen-row{grid-template-columns:minmax(0,1fr)!important}body[data-tg133-battle=yes] #stage #tg133-stage{grid-column:1;grid-row:auto}}
+
+/* F05Bb — use the available display width rather than the former QR-sized rail. */
+body[data-tg133-battle=yes] #stage[data-tg50-ready] .stage-main>.screen-row{width:100%!important;max-width:none!important;--tg50-gap:12px}
+body[data-tg133-battle=yes] #stage[data-tg50-ready] .screen-row>.tg100-invites,body[data-tg133-battle=yes] #stage[data-tg50-ready] .screen-row .qr-rail{display:none!important}
+body[data-tg133-battle=yes] #stage #tg08-stage-battle:not([hidden]){position:static!important;inset:auto!important}
+#tg133-stage .tg133-order{max-height:min(42vh,420px);overflow:auto;overscroll-behavior:contain}
+@media(max-width:780px){#tg133-stage .tg133-order{max-height:none;overflow:visible}}

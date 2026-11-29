@@ -75,12 +75,15 @@
   // C120.17: approved competitor enters the linked stage from the festival, not a second invitation.
   let tg120PhoneJob=null,tg120PhoneBeat=0,tg120PhoneVote=null;
   function tg120PhoneReset(){tg133Reset();tg120PhoneJob=null;tg120PhoneBeat=0;tg120PhoneVote=null;for(const id of ['tg120-guest-battle','tg120-remote-battle'])$(id)?.remove();}
+  function tg133ConfirmedSetup(s,f){return s?.workspace_version===1&&s.festival?.id===f&&Array.isArray(s.matches)&&s.matches.length>0&&['qualifying','bracket','intermission','technical_intermission'].includes(s.festival.state);}
   async function tg120OpenParticipant(f,isCurrent){
     if(cfg.TG120_DEVICE_UI_ALLOWED!==true||!state.user||isAnonymous(state.user)||!isCurrent())throw Error('Acesso competitivo não confirmado.');
     if(state.room){const t=tg120Current();if(t?.festival_id===f&&['member','remote','local'].includes(t.role))return true;throw Error('Saia da outra sala antes de abrir o microfone.');}
     const ticket=tgR18BeginRoomRequest();if(!ticket)throw Error('Abertura em andamento.');
     const c=state.client,scope=window.TG_APP_CONTEXT.getDeviceScope(),uid=state.user.id;
     try{
+      const setup=await c.rpc('tg30_battle_workspace',{p_festival:f});
+      if(setup.error||!tgR18RoomRequestCurrent(ticket)||!isCurrent()||scope!==window.TG_APP_CONTEXT.getDeviceScope()||uid!==state.user?.id||!tg133ConfirmedSetup(setup.data,f))throw Error('Aguarde a confirmação da montagem do campeonato.');
       const {data:d,error}=await c.rpc('tg120_stage_entry',{p_festival:f});
       if(error||!tgR18RoomRequestCurrent(ticket)||!isCurrent()||scope!==window.TG_APP_CONTEXT.getDeviceScope()||uid!==state.user?.id)throw Error('Entrada no palco não confirmada.');
       if(d?.status==='waiting')throw Error('Aguarde a produção abrir o palco da Batalha.');
@@ -98,7 +101,8 @@
     const id=state.role==='remote'?'tg120-remote-battle':'tg120-guest-battle',header=document.querySelector(state.role==='remote'?'#tg18-remote .tg18-remote-header':'#guest .guest-header');
     if(!header)return;let b=$(id);
     if(!b){b=document.createElement('button');b.type='button';b.id=id;b.className='button button-soft';b.textContent='🏆 Minha Batalha';header.append(b);b.addEventListener('click',()=>{const now=tg120Current();if(now&&!state.localStream&&!callActive()&&!state.emergencyBlocked)void window.TG75_BATTLE_PANEL?.open({intro:false,festival:now.festival_id});});}
-    b.hidden=callActive()||!!state.localStream;b.disabled=state.emergencyBlocked;
+    b.hidden=callActive()||!!state.localStream||state.role==='guest';b.disabled=state.emergencyBlocked;
+    if(state.role==='remote'){const v=tg133Model,w=v&&tg07Current(v.scope)&&v.g===t.generation&&Date.now()-v.at<=12000&&(v.workspace.voting_windows||[]).find(x=>x.state==='open'&&x.eligible===true&&!x.my_ballot_submitted&&Date.parse(x.deadline_at)>Date.now());b.textContent=w?'⭐ Meu voto · Batalha':'🏆 Minha Batalha';}
   }
   // F05B: official championship overview; never derives results from the recreational queue.
   let tg133Model=null,tg133Job=null,tg133VoteAttempt=null;
@@ -145,7 +149,7 @@
       if(!same()||show.error||workspace.error)return;
       const model=window.TG120_OFFICIAL_SHOW.normalize(show.data,t.festival_id),s=workspace.data;
       if(s?.workspace_version!==1||s?.festival?.id!==t.festival_id||s.festival.state!==model.state||String(s.festival.state_version)!==String(model.version))return;
-      tg133Model={model,workspace:s,scope,g:t.generation,at:Date.now()};tg133Paint();
+      tg133Model={model,workspace:s,scope,g:t.generation,at:Date.now()};tg133Paint();if(state.role==='remote')tg120PhoneNav();
       if(state.role==='guest'&&!callActive()&&!state.localStream&&!document.querySelector('dialog[open]')){
         const v=(s.voting_windows||[]).find(x=>x.state==='open'&&x.eligible===true&&x.my_ballot_submitted!==true&&Date.parse(x.deadline_at)>Date.now());
         if(v&&v.id!==tg120PhoneVote&&(!tg133VoteAttempt||tg133VoteAttempt.id!==v.id||Date.now()-tg133VoteAttempt.at>=12000)){
@@ -168,7 +172,7 @@
         const beat=await c.rpc('tg_battle_v1_execute',{p_action:'heartbeat',p_payload:{festival_id:t.festival_id}});
         if(!current())return;if(!beat.error)tg120PhoneBeat=Date.now();
       }
-      if(current()&&state.role==='guest')await tg133Sync(t);
+      if(current())await tg133Sync(t);
     }catch{}finally{if(tg120PhoneJob===ticket)tg120PhoneJob=null;}
   }
   const tg108EndInFlight=()=>!!tg108Ending&&tg07Current(tg108Ending.scope);
@@ -1944,7 +1948,8 @@
       // No room exists yet: the room-specific latch must stay closed until hydrateRoom/tg23Start.
       if(window.TG115_UI?.enabled()&&!await window.TG115_UI.ensure())throw Error('Acesso à Batalha não confirmado.');
       if(!current())throw Error('Sessão alterada.');
-      const [availability,capabilities]=await Promise.all([state.client.rpc('tg30_mode_availability'),state.client.rpc('tg_battle_v1_capabilities')]);
+      const [availability,capabilities,setup]=await Promise.all([state.client.rpc('tg30_mode_availability'),state.client.rpc('tg_battle_v1_capabilities'),state.client.rpc('tg30_battle_workspace',{p_festival:festivalId})]);
+      if(!current()||setup.error||!tg133ConfirmedSetup(setup.data,festivalId)||setup.data.permissions?.controller!==true)throw Error('Conclua a montagem do campeonato antes de abrir o palco.');
       if(!current()||availability.error||capabilities.error||availability.data?.global!=='normal'||availability.data?.modes?.classic?.status!=='available'||availability.data?.modes?.battle?.status!=='available'||capabilities.data?.enabled!==true||capabilities.data?.api_version!==1)throw Error('O servidor não confirmou a disponibilidade do palco. Confira a manutenção e tente novamente.');
       const fresh=async id=>{const {data,error}=await state.client.from('karaoke_rooms').select('id,code,title,owner_id,status,current_song_id,expires_at,room_mode,tg30_battle_reserved').eq('id',id).single();if(error)throw error;if(!current()||data?.id!==id||data.owner_id!==uid||data.status!=='open'||data.room_mode!=='classic'||!(Date.parse(data.expires_at)>Date.now())||!validRoom(data.code))throw Error('Palco não confirmado. Confira Minhas festas.');return data;};
       let room;
@@ -2081,7 +2086,7 @@
       updateVoxLine('opening');
       clearInterval(state.voxTimer);
       state.voxTimer=setInterval(()=>{if(!state.emergencyBlocked&&state.role==='host'&&!state.isPlaying&&!state.currentSong&&!state.preflight&&!recadoShowing&&!tg87DivaAudio&&$('final-overlay')?.hidden)updateVoxLine('opening');},14000);
-      toast(state.room?.room_mode==='solo'?'Seu palco solo está pronto! 🎤':'Diva Gogó NO AR! Mostre o QR: ele já dá acesso direto à festa. 🎉');
+      toast(tg120Room()?'Arena da Batalha pronta! Confira a ordem oficial e conduza o campeonato.':state.room?.room_mode==='solo'?'Seu palco solo está pronto! 🎤':'Diva Gogó NO AR! Mostre o QR: ele já dá acesso direto à festa. 🎉');
     }catch(err){if(tg07Current(scope)&&!state.emergencyClosing)toast(humanError(err),true);}
   }
   async function enterRoomAsGuest(room,name){
@@ -2096,7 +2101,7 @@
     localStorage.setItem('tem-gogo-pending-room',room.code);
     state.mobileTab=null;switchMobileTab('queue',false);updateAccountCTA();
     const scope=tg07Scope(),current=()=>tg38RoomCurrent(scope,'guest');
-    try{await hydrateRoom();if(!current())return;void loadCatalog(true);await subscribeRoom();if(!current())return;startTicker();startMemberVerifier();await sendProfileToHost();if(current())toast('Entrou! 🎉 Escolha um hit para sua fila.');}
+    try{await hydrateRoom();if(!current())return;void loadCatalog(true);await subscribeRoom();if(!current())return;startTicker();startMemberVerifier();await sendProfileToHost();if(current())toast(tg120Room()?'Você está na Batalha! Acompanhe a ordem das apresentações e a hora de votar.':'Entrou! 🎉 Escolha um hit para sua fila.');}
     catch(err){if(tg07Current(scope)&&!state.emergencyClosing)toast(humanError(err),true);}
   }
   function startMemberVerifier(){

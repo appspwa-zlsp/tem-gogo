@@ -32,8 +32,8 @@ function paint(){if(!box?.isConnected||!scope)return;
  if(!terminal){
  if(!d){say('Aguardando confirmação do aparelho.');btn('Verificar conexão',()=>refresh(true));}
  else if(d.device==='other'){say(d.state==='recovery_required'?'A sessão da telona anterior terminou. Você pode recuperar o controle.':'Esta Batalha já tem uma telona autorizada. No celular, leia o QR de controle na telona. Para voltar ao controle da TV, use o aparelho que está autorizado.');}
- else if(['unpaired','revoked'].includes(d.state)){say('Use este aparelho como telona, com ou sem celular de controle.');btn('Controlar nesta tela',()=>act('local'));btn('Conectar meu celular',()=>act('issue'));}
- else if(d.state==='local'){say('Controle e telona autorizados neste aparelho.');btn('Conectar celular por QR',()=>act('issue'));}
+ else if(['unpaired','revoked'].includes(d.state)){say('Escolha como comandar o campeonato. Isso apenas autoriza o aparelho; a arena abre após a montagem.');btn('Controlar nesta tela',()=>act('local'));btn('Conectar meu celular',()=>act('issue'));}
+ else if(d.state==='local'){say('Este aparelho está autorizado para comandar a Batalha.');btn('Conectar celular por QR',()=>act('issue'));}
  else if(['waiting','pending'].includes(d.state)){
  say(d.device==='remote'?'Pedido enviado. Aguarde a confirmação na telona.':d.state==='pending'?'Pedido recebido. Autorize somente se for seu celular.':'Leia o QR com seu celular e entre na mesma conta.');
  if(d.device==='display'&&d.state==='pending')btn('Autorizar meu celular',()=>act('approve',d.generation));
