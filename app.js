@@ -203,6 +203,7 @@
     getUser:()=>state.user,
     getAccessScope:()=>tg115bAuthEpoch+':'+tg07SessionEpoch,
     getDeviceScope:()=>tg115bSessionId?tg115bAuthEpoch+':'+tg07SessionEpoch:null,
+    openQrScanner:()=>startQrScan(),
     openCompetitiveRemote:tg120OpenRemote,
     openCompetitiveParticipant:tg120OpenParticipant,
     getBattleTransport:()=>tg120Current(),
@@ -4526,30 +4527,78 @@ function renderFullCatalog(){
     group.querySelector('.group-people').hidden=chosen!=='group';
     if(chosen==='group')refreshDuetOptions();
   }
-  let qrStream=null,qrTimer=null,qrBusy=false;
-  async function closeQrScan(){clearInterval(qrTimer);qrTimer=null;qrBusy=false;for(const t of qrStream?.getTracks()||[])t.stop();qrStream=null;const video=$('tg16-scan-video');video.srcObject=null;if($('tg16-scan-dialog').open)$('tg16-scan-dialog').close();}
-  function readQrRoom(text){
-    let room=normalizeRoom(text);
-    try{const u=new URL(text);room=normalizeRoom(u.searchParams.get('room')||'');if(!['https:','http:'].includes(u.protocol))return null;}catch{}
-    return validRoom(room)?room:null;
+  // C120.23: native detector + local jsQR fallback; one camera and one decode at a time.
+  let qrStream=null,qrTimer=null,qrRun=0,qrRouting=false,qrDecoder=null;
+  function closeQrScan(){
+    qrRun++;clearTimeout(qrTimer);qrTimer=null;
+    for(const t of qrStream?.getTracks()||[])t.stop();qrStream=null;
+    const video=$('tg16-scan-video');video.pause();video.srcObject=null;
+    $('tg16-scan-link').value='';const dlg=$('tg16-scan-dialog');if(dlg.open)dlg.close();
+  }
+  function loadQrDecoder(){
+    if(typeof window.jsQR==='function')return Promise.resolve(window.jsQR);
+    if(!qrDecoder)qrDecoder=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='./vendor/jsQR-1.4.0.js';let timeout;const fail=()=>{clearTimeout(timeout);script.remove();qrDecoder=null;reject(Error('Leitor alternativo indisponível.'));};script.onload=()=>{clearTimeout(timeout);if(typeof window.jsQR==='function')resolve(window.jsQR);else fail();};script.onerror=fail;timeout=setTimeout(fail,8000);document.head.append(script);});
+    return qrDecoder;
+  }
+  async function routeScannedQr(code){
+    if(qrRouting)return;qrRouting=true;closeQrScan();
+    const msg='QR reconhecido! Conferindo o acesso…';toast(msg);
+    try{
+      if(code.kind==='room'){await switchToInvitation(code.room);return;}
+      if(state.room||state.emergencyClosing||state.finishing||state.startingSong||tgR18RoomRequest){toast('Saia da festa atual neste aparelho antes de abrir outro convite ou controle.',true);return;}
+      if(code.kind==='battle'){if(!window.TG115_UI?.enabled())throw Error('Convites da Batalha indisponíveis.');await window.TG115_UI.startInvite(code.token);return;}
+      if(code.kind==='control'){
+        if(window.TG120_DEVICE_UI?.enabled()&&state.user&&!isAnonymous(state.user)){await window.TG120_DEVICE_UI.offerScanned({festival_id:code.festival_id,token:code.token});return;}
+        const url=new URL('./',location.href);url.hash='tg120-control='+code.festival_id+'.'+code.token;location.assign(url.href);return;
+      }
+      if(code.kind==='remote'){const url=new URL('./',location.href);url.searchParams.set('room',code.room);url.searchParams.set('remote','1');location.assign(url.href);}
+    }catch{toast('Não foi possível abrir este convite. Confira sua conexão e a validade do QR.',true);}finally{qrRouting=false;}
+  }
+  function submitScannedLink(event){
+    event.preventDefault();if(qrRouting)return;
+    const code=window.TG120_QR.parse($('tg16-scan-link').value,location.href);
+    if(!code){$('tg16-scan-feedback').textContent='Este não é um link ou código válido do Tem Gogó.';return;}
+    void routeScannedQr(code);
   }
   async function startQrScan(){
-    if(!navigator.mediaDevices?.getUserMedia){toast('A câmera não está disponível: digite o código da TV.',true);return;}
-    if(!('BarcodeDetector' in window)){toast('Leitor QR indisponível neste navegador. Aponte a câmera normal do celular para o QR da TV ou digite o código.',true);return;}
-    const dlg=$('tg16-scan-dialog');$('tg16-scan-feedback').textContent='Aponte para o QR da TV. A câmera só é usada neste aparelho.';dlg.showModal();
+    const dlg=$('tg16-scan-dialog'),video=$('tg16-scan-video'),feedback=$('tg16-scan-feedback');
+    if(dlg.open||qrRouting)return;
+    const run=++qrRun,live=()=>run===qrRun&&dlg.open&&!document.hidden;
+    feedback.textContent='Abrindo câmera… Você também pode colar o link abaixo.';dlg.showModal();
+    if(!navigator.mediaDevices?.getUserMedia){feedback.textContent='Câmera indisponível neste navegador. Cole o link ou o código da festa.';return;}
+    let detector=null,decoder=null,frames=0,canvas=null,context=null;
+    try{if(typeof window.BarcodeDetector==='function'){const types=await window.BarcodeDetector.getSupportedFormats?.()||['qr_code'];if(types.includes('qr_code'))detector=new window.BarcodeDetector({formats:['qr_code']});}}catch{}
+    if(!live())return;
+    // Start loading fallback on demand; a failed native detection also uses it.
+    const fallback=loadQrDecoder().then(fn=>{decoder=fn;return fn;}).catch(()=>null);
     try{
-      qrStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
-      const video=$('tg16-scan-video');video.srcObject=qrStream;await video.play();
-      if(!('BarcodeDetector' in window)){$('tg16-scan-feedback').textContent='Este navegador não oferece leitura automática de QR. Use a câmera normal do celular para abrir o convite ou digite o código.';return;}
-      const types=await BarcodeDetector.getSupportedFormats?.().catch(()=>[])||['qr_code'];
-      if(!types.includes('qr_code')){$('tg16-scan-feedback').textContent='Leitura de QR não suportada neste navegador. Use a câmera padrão do celular ou digite o código.';return;}
-      const detector=new BarcodeDetector({formats:['qr_code']});
-      qrTimer=setInterval(async()=>{
-        if(qrBusy||video.readyState<2||!dlg.open)return;
-        qrBusy=true;
-        try{const seen=await detector.detect(video);for(const scan of seen){const code=readQrRoom(scan.rawValue);if(code){await closeQrScan();if(await switchToInvitation(code)){toast('QR reconhecido! Escolha seu apelido e avatar.');}return;}}}catch(e){console.warn('Leitor QR:',e);}finally{qrBusy=false;}
-      },350);
-    }catch(err){$('tg16-scan-feedback').textContent='Não foi possível ativar a câmera. Verifique a permissão e use o código da festa.';for(const t of qrStream?.getTracks()||[])t.stop();qrStream=null;}
+      const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
+      if(!live()){stream.getTracks().forEach(t=>t.stop());return;}
+      qrStream=stream;video.srcObject=stream;await video.play();if(!live())return;
+      feedback.textContent='Aponte para o QR da festa, sem cortar as bordas.';
+      if(!detector&&!await fallback){if(live()){feedback.textContent='Leitura automática indisponível. Cole o link abaixo.';stream.getTracks().forEach(t=>t.stop());qrStream=null;video.srcObject=null;}return;}
+      const frame=async()=>{
+        if(!live())return;
+        try{
+          if(video.readyState>=2&&video.videoWidth&&video.videoHeight){
+            let values=[];frames++;
+            if(detector)try{values=(await detector.detect(video)).map(x=>x.rawValue);}catch{detector=null;}
+            if(!live())return;
+            if(!values.length&&decoder&&(!detector||frames%3===0)){
+              if(!canvas){canvas=document.createElement('canvas');context=canvas.getContext('2d',{willReadFrequently:true});}
+              const scale=Math.min(1,800/Math.max(video.videoWidth,video.videoHeight)),width=Math.max(1,Math.round(video.videoWidth*scale)),height=Math.max(1,Math.round(video.videoHeight*scale));
+              if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
+              context.drawImage(video,0,0,width,height);const pixels=context.getImageData(0,0,width,height);const found=decoder(pixels.data,width,height,{inversionAttempts:'attemptBoth'});if(found?.data)values.push(found.data);
+            }
+            if(!live())return;
+            for(const raw of values){const parsed=window.TG120_QR.parse(raw,location.href);if(parsed){await routeScannedQr(parsed);return;}}
+            if(values.length)feedback.textContent='QR encontrado, mas não é um convite válido do Tem Gogó.';
+            else if(frames===18)feedback.textContent='Aproxime o QR, evite reflexos ou cole o link abaixo.';
+          }
+        }catch{if(live())feedback.textContent='Não foi possível ler este quadro. Continue apontando ou cole o link.';}
+        finally{if(live())qrTimer=setTimeout(frame,350);}
+      };void frame();
+    }catch{if(live()){feedback.textContent='Não foi possível ativar a câmera. Confira a permissão ou cole o link.';for(const t of qrStream?.getTracks()||[])t.stop();qrStream=null;video.srcObject=null;}}
   }
   let recoveryMode=false,tgR17RecoveryUid=null,tgR17PasswordContext=null,tgR17PasswordPending=null,tgR17ResetPending=false,tgR17ResetUntil=0;
   function tgR17ResetPasswordFields(){
@@ -4714,8 +4763,8 @@ function renderFullCatalog(){
     }});
     $('tg124-choice-close')?.addEventListener('click',()=>$('tg124-choice-dialog')?.close());
     document.querySelectorAll('[data-scan-qr]').forEach(b=>b.addEventListener('click',startQrScan));
-    $('tg16-scan-close').addEventListener('click',closeQrScan);$('tg16-scan-manual').addEventListener('click',closeQrScan);
-    $('tg16-scan-dialog').addEventListener('close',()=>void closeQrScan());
+    $('tg16-scan-close').addEventListener('click',closeQrScan);$('tg16-scan-manual').addEventListener('click',()=>{$('tg16-scan-link').focus();});$('tg16-scan-link-form').addEventListener('submit',submitScannedLink);window.addEventListener('pagehide',closeQrScan);document.addEventListener('visibilitychange',()=>{if(document.hidden&&$('tg16-scan-dialog').open)closeQrScan();});
+    $('tg16-scan-dialog').addEventListener('close',()=>{if(!$('tg16-scan-dialog').open)closeQrScan();});
     $('account-password-open').addEventListener('click',()=>openPasswordDialog());
     $('tg16-password-close').addEventListener('click',()=>$('tg16-password-dialog').close());
     $('tg16-password-dialog').addEventListener('cancel',event=>{if(tgR17PasswordPending)event.preventDefault();});
