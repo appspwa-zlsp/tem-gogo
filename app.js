@@ -450,7 +450,7 @@
       for(const [id,key,max] of Object.values(tgR14Volumes))if(valid(data.stage?.[key],max)&&document.activeElement!==$(id))$(id).value=String(data.stage[key]);
     }
     if(ok&&latest&&['stage-status','stage-theme'].includes(pending.cmd)&&THEMES.includes(data.stage?.theme)&&document.activeElement!==$('tg30-remote-stage-theme'))$('tg30-remote-stage-theme').value=data.stage.theme;
-    const message=ok?'✅ TV confirmou: '+String(data.message||'comando'):'⚠ TV não confirmou '+(tgR14CommandNames[pending.cmd]||'o comando')+': '+String(data.ok===true?'resposta incompleta; consulte os ajustes da TV':data.message||'Não foi possível executar');
+    const message=ok?'✓ Comando confirmado pela telona.':'A telona não confirmou '+(tgR14CommandNames[pending.cmd]||'o comando')+'. Confira o controle antes de repetir.';
     if(pending.cmd==='stage-theme')$('tg-r22-tv-theme-feedback').textContent=message;
     if(['diva-auto','pop-effect','stage-status'].includes(pending.cmd)&&$('tg26-remote-audio-status')){const level=typeof data.stage?.auto==='boolean'?(data.stage.auto?' · Falas autorizadas':' · Falas desativadas'):'';$('tg26-remote-audio-status').textContent=message+(ok?level:'');}
     if(latest)$('tg18-remote-feedback').textContent=message;
@@ -1091,47 +1091,17 @@
     }finally{if(tg60IdentityPending===token)tg60IdentityPending=null;}
   }
 
-  function toast(message, error = false) {
-    const node = $('toast'); node.textContent = message;
-    node.classList.toggle('error', error); node.classList.add('visible');
-    // Erros de encerramento e mensagens longas precisam de tempo para leitura no celular.
-    const visibleMs = error && String(message).length > 110 ? 11000 : 4200;
-    clearTimeout(toast.timer); toast.timer = setTimeout(() => node.classList.remove('visible'), visibleMs);
-  }
-  function humanError(err) {
-    const msg = String(err?.message || err || 'Ocorreu um erro inesperado.');
-    if (/TG30_MODE_PROGRAMMED_(classic|solo|battle)/.test(msg)) return 'Este modo está em manutenção programada. Novas festas estão pausadas; consulte seu histórico para continuar uma festa aberta.';
-    if (/invalid login credentials/i.test(msg)) return 'E-mail ou senha incorretos.';
-    if (err?.code==='email_not_confirmed'||/email not confirmed/i.test(msg)) return 'Confirme seu e-mail antes de entrar. Use Reenviar e-mail de confirmação se necessário.';
-    if (err?.code==='email_address_not_authorized'||/email address not authorized/i.test(msg)) return 'O serviço de e-mail ainda não permite este endereço. Fale com o suporte.';
-    if (err?.code==='over_email_send_rate_limit'||/email rate limit/i.test(msg)) return 'Limite de envio de e-mails atingido. Aguarde e tente mais tarde.';
-    if (/user already registered/i.test(msg)) return 'Esse e-mail já está cadastrado. Tente entrar.';
-    if (/password should be at least/i.test(msg)) return 'Escolha uma senha com pelo menos 6 caracteres.';
-    if (/rate limit|too many requests/i.test(msg)) return 'Muitas tentativas. Aguarde e tente novamente.';
-    // Mensagens do PostgreSQL/PostgREST não são falhas de permissão do microfone.
-    // NotAllowedError é produzido pela API de mídia do navegador.
-    if (['NotAllowedError','PermissionDeniedError','SecurityError'].includes(String(err?.name||'')) || /notallowederror|permission denied by user|permission dismissed|microphone permission/i.test(msg))
-      return 'Microfone bloqueado. Libere a permissão nas configurações do navegador.';
-    if (String(err?.code||'')==='42501' || /permission denied|row.level security|insufficient.privilege|not authorized|unauthorized/i.test(msg))
-      return 'Você não tem autorização para esta ação. Confira sua conta e tente novamente.';
-    if (/notfounderror/i.test(msg)) return 'Nenhum microfone foi encontrado no celular.';
-    if (/network|failed to fetch/i.test(msg)) return 'Falha de conexão. Confira sua internet e tente novamente.';
-    if (/PGRST|postgres|schema cache|relation .*does not exist|column .* does not exist|SQLSTATE|\b42P01\b|\b42703\b|\b23505\b|syntax error|https?:\/\/|supabase\.co|github\.com|service_role|\bSQL\b/i.test(msg))
-      return 'Não conseguimos concluir esta ação agora. Tente novamente ou abra o Suporte Tem Gogó.';
-    // Nao exibir respostas inesperadas do backend como stack trace ou caminho interno.
-    if (msg.length>175 || /\n|\r|(?:\/[A-Za-z0-9_.-]+){2,}|\bSELECT\b|\bINSERT\b|\bUPDATE\b/i.test(msg))
-      return 'Algo saiu do roteiro. Tente novamente ou peça ajuda pelo Suporte Tem Gogó.';
-    return msg;
-  }
+  function toast(message,error=false){window.TG120_FEEDBACK.notify(message,error);}
+  function humanError(err){return window.TG120_FEEDBACK.error(err);}
   function escapeHTML(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
   function show(id) { const isStage=id==='stage'&&state.role==='host'&&state.room&&state.room.owner_id===state.user?.id;
     let chosen='glam';try{chosen=(isStage?localStorage.getItem('tg30-stage-theme:'+state.room.id):null)||localStorage.getItem('tem-gogo-theme')||'glam';}catch{}
     applyTheme(chosen,false,isStage?'stage':'render');
-    document.body.dataset.currentView=id; document.querySelectorAll('.view').forEach(el => el.hidden = el.id !== id); window.scrollTo({top:0}); tg193ScheduleTour(id); window.dispatchEvent(new CustomEvent('temgogo:view',{detail:{view:id}})); }
+    const previous=document.body.dataset.currentView;document.body.dataset.currentView=id; document.querySelectorAll('.view').forEach(el => el.hidden = el.id !== id); if(previous!==id)window.scrollTo({top:0});if(['lobby','stage','tg18-remote'].includes(id)){const marker={temGogo:true,tg120Nav:true,view:id,room:state.room?.id||null};if(history.state?.tg120Nav)history.replaceState(marker,'',location.href);else history.pushState(marker,'',location.href);} tg193ScheduleTour(id); window.dispatchEvent(new CustomEvent('temgogo:view',{detail:{view:id}})); }
   function configured() { return !!(cfg.SUPABASE_URL?.startsWith('https://') && cfg.SUPABASE_ANON_KEY?.length > 25); }
   function formatTime(sec) { sec = Math.max(0, Math.floor(Number(sec) || 0)); return `${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`; }
   function wait(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
-  function setLoading(button, active, label) { button.disabled = active; if(active) {button.dataset.previous = button.innerHTML; button.textContent = label || 'Carregando...';} else if(button.dataset.previous) {button.innerHTML = button.dataset.previous;delete button.dataset.previous;} }
+  function setLoading(button,active,label){if(!button)return;if(active){if(!Object.hasOwn(button.dataset,'previous'))button.dataset.previous=button.innerHTML;button.disabled=true;button.setAttribute('aria-busy','true');button.dataset.tg120Pending='true';button.textContent=label||'Carregando…';}else{button.disabled=false;button.removeAttribute('aria-busy');delete button.dataset.tg120Pending;if(Object.hasOwn(button.dataset,'previous')){button.innerHTML=button.dataset.previous;delete button.dataset.previous;}}}
   function youtubeId(input) {
     const value = String(input || '').trim();
     if (/^[A-Za-z0-9_-]{11}$/.test(value)) return value;
@@ -1687,7 +1657,7 @@
     }catch(err){toast(humanError(err),true);}finally{tg115FinishInviteCheck();}
   }
   function isAnonymous(user) {return user?.is_anonymous===true || user?.app_metadata?.provider==='anonymous';}
-  function checkBackend() {if (!state.client){toast('Antes de usar, configure o Supabase em config.js.',true);return false;}return true;}
+  function checkBackend() {if (!state.client){toast('O serviço está indisponível. Tente mais tarde ou procure o suporte.',true);return false;}return true;}
   async function callRPC(name,params) {if(window.TG115_UI?.enabled()&&['karaoke_create_room_mode','karaoke_create_room'].includes(name)&&!await window.TG115_UI.ensure())throw Error('Confirme seu acesso recreativo antes de criar uma festa.');const action=tg108ActionMap[name];if(action&&tg108Protected()){if(state.role!=='host'||params?.p_room!==state.room?.id||!tg108Safe()||tg108Transition)throw Error('Comando exige o palco autorizado.');return tg108.command(action,{song:params.p_song,emergencyGeneration:params.p_generation,skipped:params.p_skipped,results:params.p_results,played:params.p_played_seconds,duration:params.p_duration_seconds});}const {data,error}=await state.client.rpc(name,params);if(error)throw error;return data;}
 
   function openGuestEntry(roomCode) {
@@ -2536,7 +2506,7 @@
         sender_role:state.role,receiver_role:state.role==='host'?'remote':'host',
         kind,payload:{...payload,_device:state.deviceId}
       });
-      if(error)throw new Error('Canal host/celular não configurado: '+error.message+' (aplique o SQL 019)');
+      if(error)throw new Error('Não foi possível conectar o controle ao palco.');
       return;
     }
     const {error}=await state.client.from('karaoke_signals').insert({room_id:state.room.id,sender_id:state.user.id,receiver_id:to,kind,payload});
@@ -3659,7 +3629,7 @@
     const scope=tg07Scope();
     const video=youtubeId(input.value);
     if(!video){toast('Cole um link válido de vídeo do YouTube.',true);return;}
-    const button=form.querySelector('[type=submit]');if(button.disabled)return;setLoading(button,true,'Entrando na fila...');
+    const button=form.querySelector('[type=submit]');if(button.disabled)return;const ticket=beginQueueWrite(button,scope);if(!ticket)return;
     try{
       let playable=null;
       try{playable=await checkVideoAvailability(video);}
@@ -3668,10 +3638,8 @@
       if(!tg07Current(scope))return;
       await enqueueSelectedVideo(video,title.value.trim(),host);
       if(!tg07Current(scope))return;
-      input.value='';title.value='';await fetchSongs();renderQueue();
-      if(host && $('song-dialog').open)$('song-dialog').close();
-      toast('Música adicionada! Agora é só ensaiar o refrão. 🎶');
-    }catch(err){toast(humanError(err),true);}finally{setLoading(button,false);}
+      input.value='';title.value='';queueSaved();toast('Música adicionada à lista! Escolha outras quando quiser.');input.focus({preventScroll:true});
+    }catch(err){if(tg07Current(scope))toast(humanError(err),true);}finally{endQueueWrite(ticket);}
   }
   // A pesquisa externa usa Edge Function autenticada e segredo SerpApi no Supabase.
   // Nunca abrir outra aba nem exigir colar um URL quando a busca estiver habilitada.
@@ -3933,11 +3901,10 @@ async function openFullCatalog(){
   if(state.emergencyBlocked){toast('A sala está em pausa de segurança. Aguarde a reconexão.',true);return;}
   if(isPhoneSingerRole()&&callActive()){toast('Conclua sua apresentação antes de escolher músicas.',true);return;}
   if(!state.room){toast('Entre em uma festa para ver o catálogo.',true);return;}
-  if($('song-dialog')?.open)$('song-dialog').close();
+  if($('catalog-dialog').open)return;
   state.catalogPage=1;state.catalogQuery='';state.catalogFilter='all';
   $('catalog-search').value='';$('catalog-filter').value='all';
   $('tg07-external-query').value='';$('tg07-external-results').replaceChildren();$('tg07-link').value='';$('tg07-link-title').value='';
-  if($('catalog-dialog').open)return;
   $('catalog-dialog').showModal();
   if(document.body.dataset.currentView==='stage')$('catalog-close').focus({preventScroll:true});
   $('catalog-list').textContent='Abrindo a biblioteca do povo... 🎶';
@@ -3988,40 +3955,29 @@ function renderFullCatalog(){
     const node=document.createElement('div');node.className='search-feedback '+(kind==='error'?'search-error':'');
     node.textContent=message;results.append(node);
   }
-  let tg123SuccessTimer=null;
+  let tg123SuccessTimer=null,tg120QueueWrite=null;
+  function beginQueueWrite(button,scope){if(tg120QueueWrite&&tg07Current(tg120QueueWrite.scope)){toast('Aguarde a confirmação da música.');return null;}const ticket={button,scope};tg120QueueWrite=ticket;button.dataset.tg120QueuePending='true';setLoading(button,true,'Adicionando…');return ticket;}
+  function endQueueWrite(ticket){if(tg120QueueWrite!==ticket)return;tg120QueueWrite=null;delete ticket.button.dataset.tg120QueuePending;setLoading(ticket.button,false);}
+  function queueSaved(){queueChanged();}
   function showEnqueueSuccess(title,mode){
-    const panel=$('tg123-success');if(!panel)return;
-    clearTimeout(tg123SuccessTimer);
-    const label={solo:'Solo',duet:'Dueto',group:'Grupo'}[mode]||'Apresentação';
-    $('tg123-success-track').textContent=title;
-    $('tg123-success-mode').textContent=label+' · adicionada ao setlist';
-    // Sem inventar posição: ela pode mudar quando outros convidados adicionam músicas.
-    panel.hidden=false;
-    const hide=()=>{panel.hidden=true;clearTimeout(tg123SuccessTimer);};
-    $('tg123-success-close').onclick=hide;
-    $('tg123-success-another').onclick=()=>{hide();if($('catalog-dialog')?.open)(document.body.dataset.currentView==='stage'?$('catalog-close'):$('catalog-search'))?.focus({preventScroll:true});};
-    tg123SuccessTimer=setTimeout(hide,4800);
+    const label=state.room?.room_mode==='solo'?'lista':'fila';
+    toast('✓ Música adicionada à '+label+'! Você pode escolher outra.');
   }
-  async function addSearchedVideo(item,host,button,results,cardMode=null,cardPartners=null) {
-    if(button.disabled)return;
-    const scope=tg07Scope();
-    if(!state.room || !state.client){toast('Entre numa festa antes de adicionar músicas.',true);return;}
+  async function addSearchedVideo(item,host,button,results,cardMode=null,cardPartners=null){
+    if(button.disabled)return;const scope=tg07Scope();
+    if(!state.room||!state.client||!tg07Current(scope)){toast('Entre numa festa antes de adicionar músicas.',true);return;}
     if(!youtubeId(item.id)){toast('Vídeo indisponível. Escolha outro.',true);return;}
-    setLoading(button,true,'Entrando na fila...');
-    try {
+    const ticket=beginQueueWrite(button,scope);if(!ticket)return;
+    try{
       await enqueueSelectedVideo(item.id,item.title.slice(0,120),host,cardMode,cardPartners);
       if(!tg07Current(scope))return;
-      // Confirmação de sucesso apenas depois do RPC; falha de refresh não desfaz a gravação.
-      try{await fetchSongs();renderQueue();}catch(err){console.warn('Fila salva; atualização visual pendente:',err);}
-      if(!tg07Current(scope))return;
+      // Only the track selection closes. The search, filters and scroll stay intact.
+      const sheet=$('tg124-choice-dialog');if(sheet?.open&&sheet.contains(button))sheet.close();
       showEnqueueSuccess(item.title,cardMode);
-      if($('tg124-choice-dialog')?.open)$('tg124-choice-dialog').close();
-      if($('catalog-dialog')?.open)$('catalog-dialog').close();
-      if(host && $('song-dialog').open)$('song-dialog').close();
-      else {const feedback=results.closest('.search-results')||results;if(feedback.id==='search-results')makeSearchMessage(feedback,'💚 Entrou na fila! Pode escolher outro hit se quiser.');}
-      toast('🎤 Música adicionada à fila!');
-    }catch(err){toast(humanError(err),true);}
-    finally{setLoading(button,false);}
+      queueSaved();
+      const trigger=results.querySelector?.('.tg123-track-toggle');trigger?.focus({preventScroll:true});
+    }catch(err){if(tg07Current(scope))toast(humanError(err),true);}
+    finally{endQueueWrite(ticket);}
   }
   // Importação com links e títulos confirmados pelo usuário: sem SerpApi.
   // Não atribui reprodução antes de o YouTube tocar ao menos 50% do vídeo.
@@ -4261,6 +4217,7 @@ function renderFullCatalog(){
     },140);
   }
   async function stopSession(){
+    if(tg120QueueWrite)endQueueWrite(tg120QueueWrite);clearTimeout(tg123SuccessTimer);if($('tg123-success'))$('tg123-success').hidden=true;
     tg120Reset();
     tg114Stop('',true);tg108Reset();tg105Reset();tg100ReportReset();tg102ReleaseWake();
     window.TG75_BATTLE_PANEL?.stopShowAudio?.();++tg07SessionEpoch;tg94QueueScope=null;tg94BisPending=null;tg94PaintBis();tg90ResetUpcoming();tg89CloseSound();tg89SoundOffered=null;tgR25ClearSoloReport();tgR18ClearReadyRoom();tgR09ClearHistory();state.emergencyClosing=true;clearInterval(tg23Timer);tg23Timer=null;tg23Pending=null;tg15ClearRecap();tg18AbortDictation();
@@ -4428,20 +4385,7 @@ function renderFullCatalog(){
   }
   // O encerramento é uma operação de banco; nunca confundir recusa de autorização
   // com permissão do microfone, nem descartar o placar se a limpeza local falhar.
-  function finalizePartyError(error){
-    const code=String(error?.code||'');
-    const message=String(error?.message||error||'');
-    if(code==='42501'||/permission denied|row.level security|not authorized|insufficient.privilege/i.test(message))
-      return 'O Supabase não autorizou o encerramento desta festa. Ela não foi marcada como encerrada. Confira se esta conta é a anfitriã; se persistir, verifique as permissões da função karaoke_finalize_party.';
-    if(code==='P0001'&&/manuten|maintenance|bloquead/i.test(message)||/Tem Gogó em manutenção geral/i.test(message))
-      return 'A manutenção geral está bloqueando o encerramento no banco. Desative a manutenção pela Central antes de tentar novamente.';
-    if(code==='PGRST202'||/function.*karaoke_finalize_party.*(not found|does not exist)/i.test(message))
-      return 'A função de encerramento não foi encontrada no Supabase. Confira a instalação do banco antes de tentar novamente.';
-    if(/failed to fetch|network|fetch error/i.test(message))
-      return 'Sem conexão com o Supabase. Confira a internet e tente novamente. Não é possível confirmar o encerramento agora.';
-    const reference=code?' (código '+code+')':'';
-    return 'Não foi possível confirmar o encerramento no Supabase'+reference+'. '+humanError(error);
-  }
+  function finalizePartyError(error){return 'Encerramento não confirmado. '+humanError(error);}
   async function exitStage(options={}){
     if(state.emergencyBlocked||tg108Transition||!tg108Safe())return;
     if(!canDirectDiva()||!state.room)return;
@@ -4480,7 +4424,7 @@ function renderFullCatalog(){
       if(state.user?.id!==scope.uid||tg07SessionEpoch!==nextEpoch||state.room)return;
       try{await openLobby();}catch(error){console.error('Festa encerrada no banco; falha ao atualizar Minhas festas',error);show('lobby');}
       if(state.user?.id!==scope.uid||tg07SessionEpoch!==nextEpoch||state.room)return;state.recapAvatars=avatars;
-      try{if(solo)toast('Sessão Solo encerrada. Consulte o histórico quando quiser.');else{const recapScope=tg15RecapScope();showPartyRecap(recap,id,recapScope);if(localNarration)void tg93RecapFarewell(id,recapScope,localSound);}}catch(error){console.error('Festa encerrada; placar indisponível nesta tela',error);toast('A festa foi encerrada no Supabase, mas não foi possível abrir o placar. Use Rever último placar.',true);}
+      try{if(solo)toast('Sessão Solo encerrada. Consulte o histórico quando quiser.');else{const recapScope=tg15RecapScope();showPartyRecap(recap,id,recapScope);if(localNarration)void tg93RecapFarewell(id,recapScope,localSound);}}catch(error){console.error('Festa encerrada; placar indisponível nesta tela',error);toast('A festa foi encerrada, mas o placar ainda não abriu. Use Rever último placar.',true);}
     }finally{
       if(tg108Ending===endTicket)tg108Ending=null;
       if(tg07Current(scope)||!state.room){state.finishing=false;if(button)button.disabled=false;}
@@ -4761,7 +4705,7 @@ function renderFullCatalog(){
       if(error||data?.user?.id!==uid||state.user?.id!==uid)throw error||Error('Sessão alterada');
       state.user=data.user;
     }});
-    $('tg124-choice-close')?.addEventListener('click',()=>$('tg124-choice-dialog')?.close());
+    $('tg124-choice-close')?.addEventListener('click',()=>{const d=$('tg124-choice-dialog');if(d?.querySelector('[data-tg120-queue-pending]')){toast('Aguarde a confirmação da música.');return;}d?.close();});$('tg124-choice-dialog')?.addEventListener('cancel',e=>{if(e.currentTarget.querySelector('[data-tg120-queue-pending]')){e.preventDefault();toast('Aguarde a confirmação da música.');}});
     document.querySelectorAll('[data-scan-qr]').forEach(b=>b.addEventListener('click',startQrScan));
     $('tg16-scan-close').addEventListener('click',closeQrScan);$('tg16-scan-manual')?.addEventListener('click',()=>{$('tg16-scan-link').focus();});$('tg16-scan-link-form').addEventListener('submit',submitScannedLink);window.addEventListener('pagehide',closeQrScan);document.addEventListener('visibilitychange',()=>{if(document.hidden&&$('tg16-scan-dialog').open)closeQrScan();});
     $('tg16-scan-dialog').addEventListener('close',()=>{if(!$('tg16-scan-dialog').open)closeQrScan();});
@@ -4956,7 +4900,7 @@ function renderFullCatalog(){
     $('host-song-form').addEventListener('submit',e=>{e.preventDefault();enqueue(e.target,true);});
     $('guest-song-form').addEventListener('submit',e=>{e.preventDefault();enqueue(e.target,false);});
     document.querySelectorAll('[data-catalog-open]').forEach(btn=>btn.addEventListener('click',openFullCatalog));
-    $('catalog-close').addEventListener('click',()=>$('catalog-dialog').close());
+    $('catalog-close').addEventListener('click',()=>{if(tg120QueueWrite&&tg07Current(tg120QueueWrite.scope)){toast('Aguarde a confirmação da música.');return;}$('catalog-dialog').close();});$('catalog-dialog').addEventListener('cancel',e=>{if(tg120QueueWrite&&tg07Current(tg120QueueWrite.scope)){e.preventDefault();toast('Aguarde a confirmação da música.');}});
     let catalogDebounce=null;
     $('catalog-search').addEventListener('input',e=>{
       clearTimeout(catalogDebounce);catalogDebounce=setTimeout(()=>{
@@ -5025,11 +4969,14 @@ function renderFullCatalog(){
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&state.role==='host'&&tg108Protected()&&tg108.snapshot().live&&!state.emergencyClosing)tg23Suspend('O palco saiu da tela ativa. Reentre para confirmar sua autoridade.','connection');});
   window.addEventListener('offline',()=>{if(state.room)tg23Suspend('Conexão interrompida. Não foi possível confirmar a segurança do palco.','connection');setSyncStatus('offline');toast('Sem internet: o palco e a fila podem parar.',true);});
     window.addEventListener('popstate',event=>{
+      const view=document.body.dataset.currentView;
+      if(window.TG120_FEEDBACK.backDialog()){history.pushState({temGogo:true,tg120Nav:true,view,tab:state.mobileTab,room:state.room?.id||null},'',state.room?.code&&state.role==='guest'?currentURL(state.room.code):location.href);return;}
       if(state.role==='guest'&&state.room){
         if(event.state?.view==='guest'&&['mic','queue'].includes(event.state.tab)){switchMobileTab(event.state.tab,false);return;}
         history.pushState({temGogo:true,view:'guest',tab:'queue'},'',currentURL(state.room.code));switchMobileTab('queue',false);
-        toast('Você continua na festa. Para sair, use “Sair desta festa”.');
+        toast('Você continua na festa. Para sair, use “Sair desta festa”.');return;
       }
+      if(state.user&&['lobby','stage','tg18-remote'].includes(view)){history.pushState({temGogo:true,tg120Nav:true,view,room:state.room?.id||null},'',location.href);if(view==='lobby'){const modes=$('tg70-modes'),historyPanel=$('tg93-history-panel'),hub=$('tg92-hub-choices');if(modes)modes.hidden=true;if(historyPanel)historyPanel.hidden=true;if($('host-create-area'))$('host-create-area').hidden=true;if(hub)hub.hidden=false;}else toast('Você continua no palco. Para trocar de festa, use Minhas salas.');}
     });
   }
   // BETA 1.0.4 — Cockpit modular do host: MOVE nós existentes, preserva IDs,
