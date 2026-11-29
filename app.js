@@ -2252,10 +2252,43 @@
   let tg131Active=null,tg131RosterRequest=null;
   const tg131RosterRate=new Map();
   function tg131RefreshPicker(){if(tg131Active){tg131Active.refresh();tg131AskRoster();}}
+  // F05A: a tela de espera do Clássico acompanha a fila real; o tempo é informativo.
+  let tg132Progress=null;
+  function tg132Waiting(){return state.role==='guest'&&tg131Classic()&&!state.emergencyBlocked&&!state.emergencyClosing&&!callActive();}
+  function tg132Sample(){
+    if(state.role!=='host'||!tg131Classic()||!state.playerReady||!state.currentSong||state.playerSongId!==state.currentSong.id||!state.songs.some(s=>s.id===state.currentSong.id&&s.status==='playing'))return null;
+    try{const position=state.player.getCurrentTime(),duration=state.player.getDuration();if(!Number.isFinite(position)||!Number.isFinite(duration)||duration<=0||duration>9000||position<0||position>duration)return null;return {song:state.currentSong.id,position,duration,running:state.player.getPlayerState()===1&&state.isPlaying===true};}catch{return null;}
+  }
+  function tg132AcceptProgress(data,scope){
+    if(!tg132Waiting()||!tg07Current(scope))return;
+    const v=data.tg132Progress;
+    if(!v||typeof v.song!=='string'||!state.songs.some(s=>s.id===v.song&&s.status==='playing')||!Number.isFinite(v.position)||!Number.isFinite(v.duration)||v.duration<=0||v.duration>9000||v.position<0||v.position>v.duration||typeof v.running!=='boolean')return;
+    tg132Progress={...v,scope,at:performance.now()};tg132Paint();
+  }
+  function tg132Paint(){
+    const root=$('tg132-show');if(!root)return;
+    const waiting=tg132Waiting();root.hidden=!waiting;
+    if(!waiting)return;
+    const playing=state.songs.find(s=>s.status==='playing'),queued=state.songs.filter(s=>s.status==='queued'),index=queued.findIndex(s=>isSinger(s,state.user?.id)),next=queued[index];
+    const set=(id,value)=>{const e=$(id);if(e&&e.textContent!==value)e.textContent=value;};
+    set('tg132-show-title',playing?.title||'Aguardando a próxima apresentação');
+    set('tg132-show-singers',playing?songSingerLabel(playing):'O palco está entre músicas.');
+    const cast=$('tg132-show-cast');
+    const singers=playing?songSingers(playing):[],signature=JSON.stringify([tg07SessionEpoch,...singers.map(uid=>[uid,memberName(uid),state.avatars.get(uid)||null])]);
+    if(cast.dataset.signature!==signature){cast.dataset.signature=signature;cast.replaceChildren();for(const uid of singers){const person=document.createElement('span'),key=state.avatars.get(uid);person.className='tg132-singer';person.title=memberName(uid);if(Object.hasOwn(AVATARS,key)){const img=document.createElement('img');img.src=AVATARS[key];img.alt=memberName(uid);person.append(img);}else{person.textContent=memberName(uid).trim().charAt(0).toUpperCase()||'♫';person.setAttribute('aria-label',memberName(uid));}cast.append(person);}}
+    set('tg132-show-count',queued.length+' '+(queued.length===1?'música':'músicas')+' na fila');
+    set('tg132-my-position',index<0?'Você ainda não tem música na fila.':index===0?'Você é o próximo da fila!':'Sua próxima música é a '+(index+1)+'ª da fila.');
+    set('tg132-my-track',next?next.title:'Escolha um hit quando quiser.');
+    const p=tg132Progress,age=p?performance.now()-p.at:Infinity,valid=playing&&p&&tg07Current(p.scope)&&p.song===playing.id&&age>=0&&age<=25000;
+    const progress=$('tg132-show-progress'),time=$('tg132-show-time');
+    if(valid){const position=Math.min(p.duration,p.position+(p.running?age/1000:0));progress.max=p.duration;progress.value=position;time.textContent=(p.running?'Tempo aproximado: ':'Tempo confirmado: ')+formatTime(position)+' / '+formatTime(p.duration)+' · faltam '+formatTime(Math.max(0,p.duration-position));}
+    else{progress.removeAttribute('value');time.textContent=playing?'Aguardando o tempo da telona…':'Nenhuma música em reprodução.';}
+    progress.hidden=!playing;
+  }
   function tg131AskRoster(){
-    if(!tg131Active||!tg131Classic()||!isPhoneSingerRole()||state.emergencyBlocked||state.emergencyClosing)return;
+    const dashboard=tg132Waiting()&&!document.hidden&&state.songs.some(s=>s.status==='playing');if((!tg131Active&&!dashboard)||!tg131Classic()||!isPhoneSingerRole()||state.emergencyBlocked||state.emergencyClosing||tg108Protected())return;
     const scope=tg07Scope(),now=Date.now();
-    if(!tg07Current(scope)||tg131RosterRequest&&tg07Current(tg131RosterRequest.scope)&&now-tg131RosterRequest.at<12000)return;
+    if(!tg07Current(scope)||tg131RosterRequest&&tg07Current(tg131RosterRequest.scope)&&now-tg131RosterRequest.at<(tg131Active?12000:20000))return;
     const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');tg131RosterRequest={scope,id,at:now};
     void sendSignal(state.room.owner_id,'stage-profile',{avatar:state.avatar,sentAt:now,tg131RosterRequest:id}).catch(()=>{});
   }
@@ -2263,14 +2296,14 @@
     if(!tg131Classic()||state.role!=='host'||!tg07Current(scope)||state.emergencyBlocked||state.emergencyClosing||typeof id!=='string'||!(/^[a-f0-9]{32}$/.test(id)))return;
     if(to!==state.user.id&&!state.members.some(m=>m.user_id===to))return;
     const now=Date.now();if(now-(tg131RosterRate.get(to)||0)<10000)return;tg131RosterRate.set(to,now);
-    const roster=state.members.slice(0,150).flatMap(m=>{const k=m.user_id===state.user.id?state.avatar:state.avatars.get(m.user_id);return Object.hasOwn(AVATARS,k)?[[m.user_id,k]]:[];});
-    await sendSignal(to,'stage-profile',{tg131RosterReply:id,roster,sentAt:now}).catch(()=>{});
+    const roster=state.members.slice(0,150).flatMap(m=>{const k=m.user_id===state.user.id?state.avatar:state.avatars.get(m.user_id);return Object.hasOwn(AVATARS,k)?[[m.user_id,k]]:[];});if(!roster.some(x=>x[0]===state.user.id)&&Object.hasOwn(AVATARS,state.avatar))roster.unshift([state.user.id,state.avatar]);
+    await sendSignal(to,'stage-profile',{tg131RosterReply:id,roster:roster.slice(0,150),tg132Progress:tg132Sample(),sentAt:now}).catch(()=>{});
   }
   function tg131AcceptRoster(data,scope){
     const request=tg131RosterRequest;
     if(!tg131Classic()||!tg07Current(scope)||!request||!tg07Current(request.scope)||data.tg131RosterReply!==request.id||Date.now()-request.at>20000||!Array.isArray(data.roster)||data.roster.length>150)return;
-    for(const row of data.roster)if(Array.isArray(row)&&row.length===2&&row[0]!==state.user.id&&state.members.some(m=>m.user_id===row[0])&&Object.hasOwn(AVATARS,row[1]))state.avatars.set(row[0],row[1]);
-    tg131Active?.refresh();
+    for(const row of data.roster)if(Array.isArray(row)&&row.length===2&&row[0]!==state.user.id&&(row[0]===state.room.owner_id||state.members.some(m=>m.user_id===row[0]))&&Object.hasOwn(AVATARS,row[1]))state.avatars.set(row[0],row[1]);
+    tg131Active?.refresh();tg132AcceptProgress(data,scope);tg132Paint();
   }
   function tg131MountPicker(root,scope,onConfirm,allowSolo=false){
     const chosen=new Set();let lastSignature=null;
@@ -2439,9 +2472,9 @@
     }
     if(isPhoneSingerRole()) {
       if(state.role==='remote'){syncGuestTurn(songs.find(s=>s.status==='playing')||null);renderRemote();return;}
-      tg128PaintQueue($('guest-queue-list'),songs.length?songs.map((s,i)=>`<div class="mobile-queue-item"><span class="number">${s.status==='playing'?'♫':i+1}</span><span class="title"><strong>${escapeHTML(s.title)}</strong><small>${escapeHTML(songSingerLabel(s))}</small></span><span>${s.status==='playing'?'🔊':'🎵'}</span></div>`).join(''):'<p style="color:var(--muted);font-size:13px">Sem músicas ainda. Que tal escolher a primeira? 🎤</p>');
+      tg128PaintQueue($('guest-queue-list'),songs.length?songs.map((s,i)=>`<div class="mobile-queue-item"><span class="number">${s.status==='playing'?'♫':songs.slice(0,i+1).filter(x=>x.status==='queued').length}</span><span class="title"><strong>${escapeHTML(s.title)}</strong><small>${escapeHTML(songSingerLabel(s))}</small></span><span>${s.status==='playing'?'🔊':'🎵'}</span></div>`).join(''):'<p style="color:var(--muted);font-size:13px">Sem músicas ainda. Que tal escolher a primeira? 🎤</p>');
       setGuestNowPlaying(songs.find(s=>s.status==='playing')||null);
-      syncGuestTurn(songs.find(s=>s.status==='playing')||null);renderGuestPreflight();
+      syncGuestTurn(songs.find(s=>s.status==='playing')||null);renderGuestPreflight();tg132Paint();
     }
   }
   function setGuestNowPlaying(song){
@@ -4326,7 +4359,7 @@ function renderFullCatalog(){
       tg105Tick();sampleAudio();cycles++;if(cycles%35===0)tg102WakeTick();
       if(cycles%72===0&&isPhoneSingerRole()&&state.guestPreflightSong)void notifyPreflightGuest();
       if(cycles%36===0&&state.role==='host'&&state.preflight)renderPreflightHost();
-      if(cycles%7===0){tg94PaintBis();updateVideoProgress();if(state.role==='host')renderMics();else tg90PaintPhone();}
+      if(cycles%7===0){tg94PaintBis();updateVideoProgress();if(state.role==='host')renderMics();else {tg90PaintPhone();if(state.role==='guest'){tg132Paint();tg131AskRoster();}}}
       if(cycles%10===0 && state.role==='host' && state.currentSong)tg39PollMic();
     },140);
   }
@@ -4334,7 +4367,7 @@ function renderFullCatalog(){
     if(tg120QueueWrite)endQueueWrite(tg120QueueWrite);clearTimeout(tg123SuccessTimer);if($('tg123-success'))$('tg123-success').hidden=true;
     tg120Reset();
     tg114Stop('',true);tg108Reset();tg105Reset();tg100ReportReset();tg102ReleaseWake();
-    window.TG75_BATTLE_PANEL?.stopShowAudio?.();++tg07SessionEpoch;tg94QueueScope=null;tg94BisPending=null;tg94PaintBis();tg90ResetUpcoming();tg89CloseSound();tg89SoundOffered=null;tgR25ClearSoloReport();tgR18ClearReadyRoom();tgR09ClearHistory();state.emergencyClosing=true;clearInterval(tg23Timer);tg23Timer=null;tg23Pending=null;tg15ClearRecap();tg18AbortDictation();
+    window.TG75_BATTLE_PANEL?.stopShowAudio?.();++tg07SessionEpoch;tg94QueueScope=null;tg94BisPending=null;tg94PaintBis();tg90ResetUpcoming();tg132Progress=null;tg89CloseSound();tg89SoundOffered=null;tgR25ClearSoloReport();tgR18ClearReadyRoom();tgR09ClearHistory();state.emergencyClosing=true;clearInterval(tg23Timer);tg23Timer=null;tg23Pending=null;tg15ClearRecap();tg18AbortDictation();
     tg131Active=null;tg131RosterRequest=null;tg131RosterRate.clear();
     for(const id of ["tg124-choice-dialog","tg131-singer-dialog","tg17-singer-dialog","tg16-confirm-music","catalog-dialog","song-dialog"]){const dlg=$(id);if(dlg?.open)dlg.close();}
     searchMemory.clear();state.externalSearchBlocked=false;state.catalogIncomplete=false;
@@ -5018,7 +5051,7 @@ function renderFullCatalog(){
     $('host-song-form').addEventListener('submit',e=>{e.preventDefault();enqueue(e.target,true);});
     $('guest-song-form').addEventListener('submit',e=>{e.preventDefault();enqueue(e.target,false);});
     document.querySelectorAll('[data-catalog-open]').forEach(btn=>btn.addEventListener('click',openFullCatalog));
-    $('catalog-close').addEventListener('click',()=>{if(tg120QueueWrite&&tg07Current(tg120QueueWrite.scope)){toast('Aguarde a confirmação da música.');return;}$('catalog-dialog').close();});$('catalog-dialog').addEventListener('cancel',e=>{if(tg120QueueWrite&&tg07Current(tg120QueueWrite.scope)){e.preventDefault();toast('Aguarde a confirmação da música.');}});
+    $('catalog-close').addEventListener('click',()=>{if(tg120QueueWrite&&tg07Current(tg120QueueWrite.scope)){toast('Aguarde a confirmação da música.');return;}$('catalog-dialog').close();if(tg132Waiting()){switchMobileTab('queue',false);$('tg132-show')?.scrollIntoView({block:'start',behavior:'instant'});}});$('catalog-dialog').addEventListener('cancel',e=>{if(tg120QueueWrite&&tg07Current(tg120QueueWrite.scope)){e.preventDefault();toast('Aguarde a confirmação da música.');}});
     let catalogDebounce=null;
     $('catalog-search').addEventListener('input',e=>{
       clearTimeout(catalogDebounce);catalogDebounce=setTimeout(()=>{
@@ -5184,6 +5217,7 @@ function renderFullCatalog(){
     $('mobile-tab-mic').classList.toggle('active',mic);$('mobile-tab-queue').classList.toggle('active',!mic);
     $('mobile-tab-mic').setAttribute('aria-selected',String(mic));
     $('mobile-tab-queue').setAttribute('aria-selected',String(!mic));
+    tg132Paint();
     if(push&&state.role==='guest'&&state.room&&before&&before!==tab)history.pushState({temGogo:true,view:'guest',tab},'',currentURL(state.room.code));
   }
 
