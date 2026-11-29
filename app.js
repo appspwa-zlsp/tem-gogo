@@ -1222,6 +1222,7 @@
     const roomId=state.room.id,scope=tg07Scope();
     await callRPC('tg30_set_stage_theme',{p_room:roomId,p_theme:theme});
     if(!tg07Current(scope)||state.emergencyBlocked||state.room?.id!==roomId||state.role!=='host')throw new Error('A sala mudou. Confira o tema ao retornar.');
+    tg129ThemeApplied=++tg129ThemeRead;
     applyTheme(theme,false,'stage');
   }
   async function chooseTheme(theme){
@@ -2081,10 +2082,10 @@
   }
   async function hydrateRoom() {const scope=tg07Scope();await tg83RestoreAvatar();if(!tg07Current(scope))return;await fetchRoom();if(!tg07Current(scope))return;await tg23Start();if(!tg07Current(scope)||state.emergencyBlocked)return;if(state.role==='host')tg108Controls();await fetchSongs();if(!tg07Current(scope)||state.emergencyBlocked)return;await fetchMembers();if(!tg07Current(scope)||state.emergencyBlocked)return;await fetchScores();if(!tg07Current(scope)||state.emergencyBlocked)return;renderAll();void fetchStageTheme();if(state.role==='host')void syncPartyMessages();}
   let tgR15SyncTicket=null;
-  async function refreshRoomSnapshot(){
+  async function refreshRoomSnapshot(periodic=false){
     if(state.emergencyBlocked||state.emergencyClosing||!state.room)return;
+    if(tgR15SyncTicket&&tg07Current(tgR15SyncTicket.scope)){if(!periodic)state.syncQueued=true;return;}
     if(!document.hidden&&!$('catalog-dialog')?.open&&!$('song-dialog')?.open&&!$('tg124-choice-dialog')?.open&&Date.now()-state.catalogFetchedAt>=180000)void loadCatalog();
-    if(tgR15SyncTicket&&tg07Current(tgR15SyncTicket.scope)){state.syncQueued=true;return;}
     const roomId=state.room.id,scope=tg07Scope(),ticket={scope};tgR15SyncTicket=ticket;state.syncRunning=true;
     try{
       await fetchRoom();if(!tg07Current(scope)||state.emergencyBlocked)return;
@@ -2097,7 +2098,7 @@
   }
   function startSyncFallback(){
     clearInterval(state.roomPoller);clearInterval(state.signalPoller);
-    state.roomPoller=setInterval(()=>{if(state.room&&navigator.onLine)void refreshRoomSnapshot();},5500);
+    state.roomPoller=setInterval(()=>{if(state.room&&navigator.onLine)void refreshRoomSnapshot(true);},5500);
     state.signalPoller=setInterval(()=>{
       if(state.room&&navigator.onLine&&(state.role==='host'||isPhoneSingerRole())){
         void fetchRecentSignals();void fetchHostDeviceSignals();
@@ -2179,12 +2180,13 @@
     if(state.role==='guest')setGuestNowPlaying(state.songs.find(s=>s.id===state.room?.current_song_id)||null);
     return tg07Current(scope)&&!state.emergencyBlocked&&read===tg97QueueRead;
   }
+  let tg129MemberRead=0,tg129MemberApplied=0;
   async function fetchMembers() {
-    if(!state.room||state.emergencyBlocked)return;const requestedRoom=state.room.id,scope=tg07Scope();
+    if(!state.room||state.emergencyBlocked||state.emergencyClosing)return;const requestedRoom=state.room.id,scope=tg07Scope(),serial=++tg129MemberRead;
     const {data,error}=await state.client.from('karaoke_members').select('user_id,display_name,joined_at')
       .eq('room_id',requestedRoom).order('joined_at',{ascending:true});
-    if(!tg07Current(scope)||state.emergencyBlocked)return;if(error)throw error;
-    state.members=data||[];const own=state.members.find(m=>m.user_id===state.user?.id);if(own&&state.role==='guest')$('guest-display-name').textContent=own.display_name;refreshDuetOptions();
+    if(!tg07Current(scope)||state.emergencyBlocked||state.emergencyClosing||serial<tg129MemberApplied)return;if(error)throw error;
+    tg129MemberApplied=serial;state.members=data||[];const own=state.members.find(m=>m.user_id===state.user?.id);if(own&&state.role==='guest')$('guest-display-name').textContent=own.display_name;refreshDuetOptions();
   }
   let tg37ScoreRead=0,tg37ScoreApplied=0;
   async function fetchScores(){
@@ -2420,7 +2422,16 @@
     }
     else {holder.textContent='QR indisponível';if(hostHolder)hostHolder.textContent='QR indisponível';toast('Biblioteca de QR Code não carregou. Compartilhe o código da sala.',true);}
   }
-  function queueChanged(){clearTimeout(state.roomReloadTimer);state.roomReloadTimer=setTimeout(()=>{void refreshRoomSnapshot();},180);}
+  function queueChanged(){
+    if(!state.room||state.emergencyBlocked||state.emergencyClosing)return;
+    const scope=tg07Scope();
+    if(tgR15SyncTicket&&tg07Current(tgR15SyncTicket.scope)){state.syncQueued=true;return;}
+    if(state.roomReloadTimer!==null)return;
+    state.roomReloadTimer=setTimeout(()=>{
+      state.roomReloadTimer=null;
+      if(tg07Current(scope)&&!state.emergencyBlocked&&!state.emergencyClosing)void refreshRoomSnapshot();
+    },180);
+  }
   async function subscribeRoom(){
     if(!state.room)return;
     const uid=state.user.id,scope=tg07Scope();
@@ -4248,7 +4259,7 @@ function renderFullCatalog(){
     clearInterval(state.signalCleaner);state.signalCleaner=null;
     clearInterval(state.memberVerifier);state.memberVerifier=null;
     clearInterval(state.roomPoller);state.roomPoller=null;clearInterval(state.signalPoller);state.signalPoller=null;state.realtimeOk=false;tgR15SyncTicket=null;state.syncRunning=false;state.syncQueued=false;
-    clearTimeout(state.roomReloadTimer);clearTimeout(state.scoreOverlayTimer);
+    clearTimeout(state.roomReloadTimer);state.roomReloadTimer=null;clearTimeout(state.scoreOverlayTimer);
     if($('tg123-post-score'))$('tg123-post-score').hidden=true;clearTimeout(window.__tg123PostScoreTimer);
     clearHostPreflight(false);state.guestPreflightSong=null;state.guestReady=false;state.avatars.clear();
     stopSoloMic();if(state.localStream||tgR20MicRequest)await stopMicrophone(true);
@@ -4464,12 +4475,14 @@ function renderFullCatalog(){
   }
   // ----- BETA 16: scanner, senhas e permissões ----
   function canDirectDiva(){return !!state.room && !!state.user && state.room.owner_id===state.user.id && (state.role==='host'||state.role==='remote');}
+  let tg129ThemeRead=0,tg129ThemeApplied=0;
   async function fetchStageTheme(){
-    if(!state.room || !state.client)return;
-    const roomId=state.room.id;
-    const {data,error}=await state.client.from('tg_room_settings').select('stage_theme').eq('room_id',roomId).maybeSingle();
-    if(error||!data||state.room?.id!==roomId)return;
+    if(!state.room||!state.client||state.emergencyBlocked||state.emergencyClosing)return;
+    const scope=tg07Scope(),role=state.role,serial=++tg129ThemeRead;
+    const {data,error}=await state.client.from('tg_room_settings').select('stage_theme').eq('room_id',scope.room).maybeSingle();
+    if(error||!data||!tg07Current(scope)||state.role!==role||state.emergencyBlocked||state.emergencyClosing||serial<tg129ThemeApplied)return;
     if(THEMES.includes(data.stage_theme)){
+      tg129ThemeApplied=serial;
       if(state.role==='host'&&data.stage_theme!==state.currentTheme)applyTheme(data.stage_theme,false,'stage');
       const sel=$('tg30-remote-stage-theme');if(state.role==='remote'&&sel&&document.activeElement!==sel&&!state.remotePending.size)sel.value=data.stage_theme;
     }
