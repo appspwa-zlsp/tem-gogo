@@ -484,7 +484,20 @@
       panel.hidden=!active;button.classList.toggle('active',active);button.setAttribute('aria-selected',String(active));
     }
   }
-  function callActive(){return !state.emergencyBlocked&&!state.emergencyClosing&&Boolean(state.guestPreflightSong||isMyTurn());}
+  let tgPhoneDismissed=null;
+  function tgPhoneCallKey(){const pre=state.guestPreflightSong,playing=state.songs.find(s=>s.status==='playing'&&isSinger(s,state.user?.id));return pre?{song:pre.id,token:pre.token}:playing?{song:playing.id,token:null}:null;}
+  function tgPhoneCallDismissed(){const k=tgPhoneCallKey(),d=tgPhoneDismissed;return !!(k&&d&&d.room===state.room?.id&&d.uid===state.user?.id&&d.song===k.song&&(!k.token||k.token===d.token));}
+  function tgPhoneEscapePaint(){const phone=isPhoneSingerRole()&&!!state.room;for(const b of document.querySelectorAll('[data-tg-mic-close]'))b.hidden=!phone;const resume=$('tg-phone-mic-resume');if(resume)resume.hidden=!phone||!tgPhoneCallDismissed()||state.emergencyBlocked;}
+  function tgPhoneCloseMic(){
+    if(!isPhoneSingerRole()||!state.room)return;
+    const k=tgPhoneCallKey();if(k)tgPhoneDismissed={...k,room:state.room.id,uid:state.user?.id};
+    state.guestReady=false;state.guestMicLock=false;closeGuestCall();tgR20CancelMicRequest();
+    // stopMicrophone closes local capture synchronously; its notification is best effort only.
+    void stopMicrophone(false);document.body.classList.remove('tg18-singing','tg18-remote-singing','tg103-mic-focus','tg103-remote-mic-focus','tg124-remote-focus');
+    if(state.role==='guest')switchMobileTab('queue',false);else switchRemoteTab('control');
+    renderGuestPreflight();renderRemoteMic();tg133Paint();tgPhoneEscapePaint();toast('Microfone fechado. Você continua no Festival ou na festa.');
+  }
+  function callActive(){return !state.emergencyBlocked&&!state.emergencyClosing&&!tgPhoneCallDismissed()&&Boolean(state.guestPreflightSong||isMyTurn());}
   function renderRemote(){
     if(state.role!=='remote'||!state.room)return;
     const playing=state.songs.find(x=>x.status==='playing');
@@ -939,7 +952,7 @@
     catch(err){console.warn('Push indisponível:',err);}
   }
   function openGuestCall(){
-    if(!isPhoneSingerRole()||!state.guestPreflightSong)return;
+    if(!isPhoneSingerRole()||!state.guestPreflightSong||tgPhoneCallDismissed())return;
     if(state.role==='remote'){if(state.remoteTab!=='singing'){state.remoteAutoSinger=true;switchRemoteTab('singing');}toast('🎤 Você é o próximo! Abra Participar para liberar seu microfone.');if(navigator.vibrate)navigator.vibrate([120,80,120]);return;}
     $('tg18-turn-track').textContent=state.guestPreflightSong.title||'Seu show';
     $('tg18-turn-overlay').hidden=false;
@@ -2664,8 +2677,8 @@
   function syncGuestTurn(playing){
     if(state.emergencyBlocked)return;
     if(!isPhoneSingerRole())return;
-    const mine=Boolean(playing&&isSinger(playing,state.user?.id));
-    document.body.classList.toggle('tg18-singing',mine);state.guestMicLock=mine||Boolean(state.guestPreflightSong);if(mine)closeGuestCall();
+    const mine=Boolean(playing&&isSinger(playing,state.user?.id)&&!tgPhoneCallDismissed());
+    document.body.classList.toggle('tg18-singing',mine);state.guestMicLock=mine||Boolean(state.guestPreflightSong&&!tgPhoneCallDismissed());if(mine)closeGuestCall();
     $('your-turn-banner').hidden=!mine;$('mic-turn-kicker').hidden=!mine;
     $('mic-card').classList.toggle('my-turn',mine);
     $('mobile-tab-mic').classList.toggle('turn-highlight',mine);
@@ -3047,9 +3060,9 @@
         if(!state.songs.some(s=>s.id===data.songId&&s.status==='queued'&&isSinger(s,state.user.id)))await fetchSongs();
         if(state.emergencyBlocked||!tg07Current(scope))return;
         if(!state.songs.some(s=>s.id===data.songId&&s.status==='queued'&&isSinger(s,state.user.id)))return;
-        if(state.guestPreflightSong?.token!==data.token){state.guestReady=false;if(tg120Room()&&state.localStream&&!isMyTurn())await stopMicrophone(false);if(!tg07Current(scope)||state.emergencyBlocked)return;}
+        if(tgPhoneDismissed&&tgPhoneDismissed.song===data.songId&&tgPhoneDismissed.token!==data.token)tgPhoneDismissed=null;if(state.guestPreflightSong?.token!==data.token){state.guestReady=false;if(tg120Room()&&state.localStream&&!isMyTurn())await stopMicrophone(false);if(!tg07Current(scope)||state.emergencyBlocked)return;}
         state.guestPreflightSong={id:data.songId,token:data.token,title:data.title,expiresAt:Number(data.sentAt)+36000};if(tg120Room()&&$('tg75-battle-panel')?.open)window.TG75_BATTLE_PANEL?.close();tg120PhoneNav();tg90PhoneNotice=null;tg90PaintPhone();
-        renderGuestPreflight();if(state.role==='guest')switchMobileTab('mic');if(!state.guestReady)openGuestCall();await notifyPreflightGuest();renderRemoteMic();return;
+        renderGuestPreflight();if(!tgPhoneCallDismissed()){if(state.role==='guest')switchMobileTab('mic');if(!state.guestReady)openGuestCall();}await notifyPreflightGuest();renderRemoteMic();return;
       }
       if(signal.kind==='stage-prepare-cancel'&&state.guestPreflightSong?.id===data.songId&&state.guestPreflightSong?.token===data.token){
         state.guestPreflightSong=null;state.guestReady=false;
@@ -4523,7 +4536,7 @@ function renderFullCatalog(){
   function startTicker(){
     clearInterval(state.ticker);let cycles=0;
     state.ticker=setInterval(()=>{
-      if(!state.room)return;if(state.emergencyBlocked){tgFestivalCallTick();return;}
+      if(!state.room)return;tgPhoneEscapePaint();if(state.emergencyBlocked){tgFestivalCallTick();return;}
       if(tg108EndInFlight())return;
       if(!tg108Safe()){tg23Suspend('Validade do palco não confirmada. Entre novamente.','connection');return;}
       if(tg18Recognition&&(isMyTurn()||callActive()))tg18AbortDictation();
@@ -4536,6 +4549,7 @@ function renderFullCatalog(){
     },140);
   }
   async function stopSession(){
+    tgPhoneDismissed=null;
     if(tg120QueueWrite)endQueueWrite(tg120QueueWrite);clearTimeout(tg123SuccessTimer);if($('tg123-success'))$('tg123-success').hidden=true;
     tg120Reset();
     tg114Stop('',true);tg108Reset();tg105Reset();tg100ReportReset();tg102ReleaseWake();
@@ -4709,7 +4723,7 @@ function renderFullCatalog(){
   async function exitStage(options={}){
     if(state.emergencyBlocked||tg108Transition||!tg108Safe())return;
     if(!canDirectDiva()||!state.room)return;
-    if(!tg13Recreational()){toast('Use a aba Prêmios do festival para encerrar o palco competitivo após o resultado oficial.',true);return;}
+    if(!tg13Recreational()){const t=tg120Current();if(t)void window.TG75_BATTLE_PANEL?.open({intro:false,festival:t.festival_id});else toast('Aguarde a reconexão para encerrar oficialmente o Festival. Você pode sair apenas deste aparelho.',true);return;}
     if(state.role==='remote'&&callActive()){toast('Finalize sua participação antes de encerrar a festa.',true);return;}
     const initialRoom=state.room.id,initialScope=tg07Scope();
     if(state.finishing){toast('Concluindo a música atual. Aguarde um instante para encerrar a festa.');return;}
@@ -5054,6 +5068,9 @@ function renderFullCatalog(){
     $('entry-install').addEventListener('click',installFromInvite);
     $('invite-continue').addEventListener('click',()=>showGuestEntry(state.inviteRoom));
     $('hub-join-room').addEventListener('click',()=>void switchToInvitation(''));
+    for(const b of document.querySelectorAll('[data-tg-mic-close]'))b.addEventListener('click',tgPhoneCloseMic);
+    $('tg-phone-mic-resume')?.addEventListener('click',()=>{if(!isPhoneSingerRole()||!state.room||state.emergencyBlocked)return;tgPhoneDismissed=null;renderGuestPreflight();renderRemoteMic();if(state.role==='guest')switchMobileTab('mic',false);else switchRemoteTab('singing');tgPhoneEscapePaint();});
+    $('tg-phone-local-exit')?.addEventListener('click',()=>{if(!isPhoneSingerRole()||!state.room)return;tgPhoneCloseMic();localStorage.removeItem('tem-gogo-pending-room');localStorage.removeItem('tem-gogo-pending-remote');sessionStorage.removeItem('tg20-auth-return-room');location.replace(new URL('./',location.href).href);});
     $('guest-switch').addEventListener('click',goToMyRooms);
     $('stage-switch').addEventListener('click',goToMyRooms);
     $('copy-room-invite').addEventListener('click',async()=>{
@@ -5384,7 +5401,7 @@ function renderFullCatalog(){
     finally{tgR18EndRoomRequest(ticket);button.disabled=false;}
   }
   function switchMobileTab(tab,push=true){
-    if(state.guestMicLock&&tab!=='mic')return;
+    if(state.guestMicLock&&tab!=='mic'&&!tgPhoneCallDismissed())return;
     if(tab==='mic'&&!callActive()){toast('Seu microfone aparece quando a Diva chamar.');tab='queue';}
     if(!['mic','queue'].includes(tab))tab='queue';
     const before=state.mobileTab;state.mobileTab=tab;
