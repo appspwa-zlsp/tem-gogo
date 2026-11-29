@@ -261,3 +261,26 @@ body[data-tg133-battle=yes] #stage #video-frame .tg120-stage-cinema{position:abs
 #tg93-history-panel .hub-room-card :is(strong,.hub-room-arrow){color:#fff!important}
 #tg93-history-panel .hub-room-card small{color:#e5d9ef!important}
 #tg93-history-panel :is(.button-outline,.button-primary){background:#f4eafa!important;color:#2c193d!important;border-color:#c6a7dc!important}
+
+/* F06D — Arena sem recortes nem rolagem horizontal; grade em cena própria. */
+body[data-tg133-battle=yes] #stage .stage-main,body[data-tg133-battle=yes] #stage .screen-row,body[data-tg133-battle=yes] #stage #video-frame,body[data-tg133-battle=yes] #tg133-stage,body[data-tg133-battle=yes] #tg133-stage>*{min-width:0!important;max-width:100%!important;box-sizing:border-box}
+body[data-tg133-battle=yes] #stage .screen-row{overflow-x:clip!important}
+body[data-tg133-battle=yes] #tg133-stage :is(button,h2,h3,strong,small,p,summary){white-space:normal!important;overflow-wrap:anywhere!important;min-width:0!important;max-width:100%!important}
+body[data-tg133-battle=yes] #tg133-stage{padding:10px;gap:8px;align-content:start}
+body[data-tg133-battle=yes] #tg133-stage .tg133-phase{font-size:clamp(14px,1.65vw,21px)}
+body[data-tg133-battle=yes] #tg133-stage button{width:100%;padding:8px;font-size:clamp(11px,1.2vw,14px);line-height:1.25}
+body[data-tg133-battle=yes] #stage #video-frame .tg120-stage-cinema{display:flex!important;flex-direction:column;justify-content:center;align-items:center;overflow:hidden!important;padding:clamp(8px,1.8vw,22px)!important}
+body[data-tg133-battle=yes] #stage .tg120-stage-scene{width:100%;min-height:0;max-height:100%;overflow:hidden!important;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(3px,1vw,12px)}
+body[data-tg133-battle=yes] #stage .tg120-stage-scene .tg120-versus{margin:0;gap:clamp(8px,3vw,36px);max-width:100%}
+body[data-tg133-battle=yes] #stage .tg120-stage-scene :is(.tg120-fighter img,.tg120-avatar){width:clamp(44px,10vw,112px);height:clamp(44px,10vw,112px)}
+body[data-tg133-battle=yes] #stage .tg120-stage-scene :is(h2,h3,p,.tg120-hit){margin:0;padding:0;overflow-wrap:anywhere;max-width:100%}
+body[data-tg133-battle=yes] #stage .tg120-stage-scene .tg120-hit{font-size:clamp(11px,1.6vw,19px)}
+body[data-tg133-battle=yes] #stage .tg120-stage-scene .tg120-official-bracket{max-height:28vh;overflow:auto;width:min(100%,560px)}
+#tg133-stage .tg133-results details{min-width:0;max-width:100%;font-size:12px}
+#tg133-stage .tg133-results summary{cursor:pointer;font-weight:750;padding:6px 0}
+#tg133-stage .tg120-official-bracket{margin:4px 0;overflow:auto;max-height:220px}
+#tg23-emergency .tg-reconnect-diva,#tg-festival-recovery img{width:clamp(72px,14vw,126px);height:auto;max-height:22vh;object-fit:contain;margin:0 auto}
+#tg-festival-recovery .tg103-emergency-inner{max-width:600px;width:100%;box-sizing:border-box;overflow-wrap:anywhere;padding:clamp(14px,4vw,32px)}
+#tg-festival-recovery .tg-festival-recovery-actions{display:grid;gap:10px;width:100%}
+#tg-festival-recovery button{min-height:44px;white-space:normal;border-radius:12px;padding:10px 14px;background:#743ba5;color:#fff;border:1px solid #c8a0ed;font-weight:700}
+#tg-festival-recovery button:disabled{opacity:.45;cursor:not-allowed}

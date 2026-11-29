@@ -46,7 +46,7 @@ function scene(m,workspace,now=Date.now()){
  else if(ready.length>=1){const x=ready[0];key='ready:'+x.match_id+':'+x.attempt+':'+(x.hit||'');html='<small>'+esc(x.kind==='qualifier'?'Classificatória':x.kind==='final'?'Grande final':'Duelo de estrelas')+'</small><div class="tg120-versus">'+fighter(m,x.a)+(x.b?'<b>VS</b>'+fighter(m,x.b):'')+'</div>'+(x.hit?'<div class="tg120-hit"><small>O hit confirmado é…</small><h3>'+esc(x.hit)+'</h3></div>':'');}
  else if(last){key='result:'+last.match_id+':'+last.attempt+':'+last.winner;html='<small>Resultado oficial</small><h2>Uma estrela avançou!</h2>'+fighter(m,last.winner);}
  else {key=m.state+':waiting';html='<h2>'+(['draft','registration'].includes(m.state)?'Todo mundo no camarim!':'O espetáculo continua')+'</h2><p>Aguarde a próxima chamada oficial.</p>';}
- if(m.plan)html+=bracket(m);
+ if(m.plan&&!ready.length&&!ws.length&&!m.podium&&!last&&!ms.some(x=>x.state==='result_pending'))html+=bracket(m);
  return {key:m.f+':'+key+':'+JSON.stringify(ms.map(x=>[x.match_id,x.state,x.winner])),html};
 }
 const api=Object.freeze({normalize,bracket,scene,fighter,lineup});
