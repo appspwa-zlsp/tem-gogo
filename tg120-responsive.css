@@ -110,3 +110,25 @@
  #tg75-battle-panel .tg75-header{padding-top:max(6px,env(safe-area-inset-top,0px))}
  #tg75-battle-panel .tg75-scroll{padding-bottom:8px}
 }
+
+/* C120.31 — Classic: direct singing or visual cast, no format selector. */
+.tg131-actions{display:flex!important;flex-wrap:wrap;justify-content:flex-end;gap:6px;min-width:0}
+.tg131-actions .tg123-track-toggle{min-height:44px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.tg131-actions .tg131-sing{background:var(--tg-primary,#d9ff8c);color:var(--tg-on-primary,#21132e)}
+.tg131-picker{display:grid;gap:12px;min-width:0}
+.tg131-intro,.tg131-count,.tg131-empty{margin:0;line-height:1.4;overflow-wrap:anywhere}
+.tg131-cast{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,88px),1fr));gap:10px;align-items:start}
+.tg131-person{display:flex!important;flex-direction:column;align-items:center;gap:6px;min-width:0;min-height:104px;padding:8px 4px;border:2px solid transparent;border-radius:14px;background:transparent!important;color:inherit!important;cursor:pointer;text-align:center}
+.tg131-face{position:relative;display:grid;place-items:center;width:64px;height:64px;border-radius:50%;border:2px solid var(--tg-border,#926baa);background:var(--tg-surface-raised,#50365e);font-size:1.5rem;font-weight:800}
+.tg131-face img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.tg131-check{display:none;position:absolute;right:-3px;bottom:-3px;width:22px;height:22px;border-radius:50%;background:#d7ff8b;color:#221432;place-items:center;font-size:14px;font-weight:900}
+.tg131-person[aria-pressed=true]{border-color:var(--tg-primary,#d7ff8b);background:var(--tg-surface-raised,#4d4557)!important}
+.tg131-person[aria-pressed=true] .tg131-check{display:grid}
+.tg131-name{font-size:.82rem;line-height:1.25;max-width:100%;overflow-wrap:anywhere}
+.tg131-diva:not([hidden]){display:flex;align-items:center;gap:10px;padding:9px;border:1px solid var(--tg-border,#926baa);border-radius:12px;background:var(--tg-surface-raised,#50365e)}
+.tg131-diva img{width:46px;height:54px;object-fit:contain;flex:none}
+.tg131-diva span{font-size:.9rem;line-height:1.35;overflow-wrap:anywhere}
+.tg131-confirm,.tg131-solo{min-height:48px;width:100%}
+#tg131-singer-dialog .tg124-sheet-content{position:relative}
+#tg131-singer-close{width:44px;height:44px;top:12px;right:12px}
+#tg131-singer-dialog h2{margin-inline-end:48px}
