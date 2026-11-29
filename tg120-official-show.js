@@ -73,15 +73,16 @@ async function speak(a,m,w){
  try{const r=await a.c.rpc('tg48_battle_cue',{p_room:a.room,p_festival:a.f,p_event:intent.event,p_match:intent.match,p_attempt:intent.attempt,p_window:intent.window});
  if(pending!==k||!valid(a)||r.error||!currentSnapshot||!panel.stageIntents(currentSnapshot,media).some(i=>i.key===intent.key))return;
  const v=root.TG74_VOICES?.find(v=>v.id===intent.id&&r.data?.id===v.id);if(!v||typeof r.data.caption!=='string'||r.data.caption.length<3||r.data.caption.length>600)return;
- panel.markStageCue(a.uid,intent.key);if(caption)caption.textContent=r.data.caption;
- if(!studio.isUnlocked()||!(studio.getVolume()>0)||document.body.classList.contains('tg93-voice-previews-off')){voiceTimer=setTimeout(stopVoice,5500);return;}
+ if(caption)caption.textContent=r.data.caption;
+ if(!studio.isUnlocked()||!(studio.getVolume()>0)||document.body.classList.contains('tg93-voice-previews-off')){if(studio.isUnlocked())panel.markStageCue(a.uid,intent.key);voiceTimer=setTimeout(stopVoice,5500);return;}
  const clip=new Audio(new URL(v.file,document.baseURI).href);voice=clip;clip.volume=studio.getVolume()/100;
  const cut=studio.getTrimEnd?.(v.id),effect=()=>{if(voice!==clip)return;stopVoice();const file=({battle_apuracao:'./pop-suspense.wav',battle_sorteio:'./whoosh.mp3',battle_confronto:'./transition.mp3',battle_final:'./pop-vinheta.wav'})[intent.event];if(!valid(a)||!file||document.body.classList.contains('effects-off')||!(studio.getPopVolume()>0))return;const e=new Audio(new URL(file,document.baseURI).href);voice=e;e.volume=studio.getPopVolume()/100;e.onended=stopVoice;e.onerror=stopVoice;voiceTimer=setTimeout(stopVoice,7800);Promise.resolve(e.play()).catch(stopVoice);};
- clip.ontimeupdate=()=>{if(!valid(a))stopVoice();else if(Number.isFinite(cut)&&clip.currentTime>=cut)effect();};clip.onended=effect;clip.onerror=stopVoice;voiceTimer=setTimeout(stopVoice,18000);await clip.play();if(!valid(a))stopVoice();
+ clip.ontimeupdate=()=>{if(!valid(a))stopVoice();else if(Number.isFinite(cut)&&clip.currentTime>=cut)effect();};clip.onended=effect;clip.onerror=stopVoice;voiceTimer=setTimeout(stopVoice,18000);await clip.play();if(!valid(a))stopVoice();else panel.markStageCue(a.uid,intent.key);
  }catch{if(pending===k)stopVoice();}finally{if(pending===k)pending=null;}
 }
-async function refresh(){
+async function refresh(confirmed=null){
  const a=scope();if(!a){clear();return;}if(job)return;
+ if(confirmed){const m=confirmed.model,w=confirmed.workspace;if(m?.f!==a.f||w?.festival?.id!==a.f||m.state!==w.festival.state||String(m.version)!==String(w.festival.state_version))return;const x=scene(m,w);if(!x){clear();return;}shown=a;at=Date.now();currentSnapshot=w;paint(x,a);void speak(a,m,w);return;}
  const k={};job=k;let timer;const started=Date.now();
  try{const rs=await Promise.race([Promise.all([a.c.rpc('tg120_show_state',{p_festival:a.f}),a.c.rpc('tg30_battle_workspace',{p_festival:a.f})]),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),4500);})]);
  if(job!==k||!same(a)||rs.some(r=>r.error)||Date.now()-started>4500)return;
@@ -89,7 +90,7 @@ async function refresh(){
  const x=scene(m,w);if(!x){clear();return;}shown=a;at=Date.now();currentSnapshot=w;paint(x,a);void speak(a,m,w);
  }catch{if(job===k)clear();}finally{clearTimeout(timer);if(job===k)job=null;}
 }
-root.TG120_STAGE_SHOW=Object.freeze({refresh,clear});
+root.TG120_STAGE_SHOW=Object.freeze({refresh,clear,isSpeaking:()=>!!voice});
 setInterval(()=>{if(!shown)return;if(!valid(shown)){clear();return;}if(layer){const el=layer.querySelector('[data-tg120-vote-end]');if(el)el.textContent=Math.max(0,Math.ceil((Date.parse(el.dataset.tg120VoteEnd)-Date.now())/1000))+' s';}if(voice&&(!root.TG74_DIVA_STUDIO?.isUnlocked()||root.TG74_DIVA_STUDIO?.getAuto()!==true))stopVoice();},500);
 root.addEventListener('offline',clear);root.addEventListener('pagehide',clear);
 })(typeof window==='object'?window:globalThis);

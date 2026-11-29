@@ -100,13 +100,13 @@
     if(!t||!isPhoneSingerRole())return;
     const id=state.role==='remote'?'tg120-remote-battle':'tg120-guest-battle',header=document.querySelector(state.role==='remote'?'#tg18-remote .tg18-remote-header':'#guest .guest-header');
     if(!header)return;let b=$(id);
-    if(!b){b=document.createElement('button');b.type='button';b.id=id;b.className='button button-soft';b.textContent='🏆 Minha Batalha';header.append(b);b.addEventListener('click',()=>{const now=tg120Current();if(now&&!state.localStream&&!callActive()&&!state.emergencyBlocked)void window.TG75_BATTLE_PANEL?.open({intro:false,festival:now.festival_id});});}
+    if(!b){b=document.createElement('button');b.type='button';b.id=id;b.className='button button-soft';b.textContent='🏆 Meu Festival';header.append(b);b.addEventListener('click',()=>{const now=tg120Current();if(now&&!state.localStream&&!callActive()&&!state.emergencyBlocked)void window.TG75_BATTLE_PANEL?.open({intro:false,festival:now.festival_id});});}
     b.hidden=callActive()||!!state.localStream||state.role==='guest';b.disabled=state.emergencyBlocked;
-    if(state.role==='remote'){const v=tg133Model,w=v&&tg07Current(v.scope)&&v.g===t.generation&&Date.now()-v.at<=12000&&(v.workspace.voting_windows||[]).find(x=>x.state==='open'&&x.eligible===true&&!x.my_ballot_submitted&&Date.parse(x.deadline_at)>Date.now());b.textContent=w?'⭐ Meu voto · Batalha':'🏆 Minha Batalha';}
+    if(state.role==='remote'){const v=tg133Model,w=v&&tg07Current(v.scope)&&v.g===t.generation&&Date.now()-v.at<=12000&&(v.workspace.voting_windows||[]).find(x=>x.state==='open'&&x.eligible===true&&!x.my_ballot_submitted&&Date.parse(x.deadline_at)>Date.now());b.textContent=w?'⭐ Meu voto · Batalha':'🏆 Meu Festival';}
   }
   // F05B: official championship overview; never derives results from the recreational queue.
-  let tg133Model=null,tg133Job=null,tg133VoteAttempt=null;
-  function tg133Reset(){tg133Model=null;tg133Job=null;tg133VoteAttempt=null;}
+  let tg133Model=null,tg133Job=null,tg133VoteAttempt=null,tgFestivalAutoJob=null,tgFestivalAutoAttempt=null,tgFestivalFinished=null;
+  function tg133Reset(){tg133Model=null;tg133Job=null;tg133VoteAttempt=null;tgFestivalAutoJob=null;tgFestivalAutoAttempt=null;tgFestivalFinished=null;}
   function tg133Paint(){
     const reserved=state.room?.tg30_battle_reserved===true,active=reserved&&tg120Room()&&!state.emergencyBlocked&&!state.emergencyClosing;
     document.body.dataset.tg133Battle=reserved?'yes':'no';
@@ -117,14 +117,14 @@
     const set=(root,selector,value)=>{const e=root.querySelector(selector);if(e&&e.textContent!==value)e.textContent=value;};
     const render=(root,isStage)=>{
       if(root.hidden)return;
-      const m=v?.model,s=v?.workspace,rows=m?window.TG120_OFFICIAL_SHOW.lineup(m):[],phase=m?.state||s?.festival?.state||'';
+      const m=v?.model,s=v?.workspace,rows=m?window.TG120_OFFICIAL_SHOW.lineup(m):(s?.matches||[]).map(x=>({id:x.id,kind:x.kind,stage:x.stage_order,state:x.state,names:[x.name_a||'A definir',...(x.name_b?[x.name_b]:[])],hit:'',winner:x.winner_name||null})),phase=m?.state||s?.festival?.state||'';
       const current=rows.find(x=>['singing','result_pending','voting','postponed'].includes(x.state))||rows.find(x=>x.state==='ready');
       const windowVote=(s?.voting_windows||[]).find(x=>['open','paused','closed'].includes(x.state)&&!x.result_confirmed);
-      const binding=current&&(s?.bindings||[]).find(x=>x.match_id===current.id);
+      const binding=current&&(s?.bindings||[]).find(x=>x.match_id===current.id&&x.attempt_no===(s?.matches||[]).find(y=>y.id===current.id)?.attempt_no);
       const canVote=windowVote?.state==='open'&&windowVote.eligible===true&&windowVote.my_ballot_submitted!==true&&Date.parse(windowVote.deadline_at)>Date.now();
       const phaseLabel=({qualifying:'Classificatória',bracket:'Chaveamento e duelos',intermission:'Intervalo',technical_intermission:'Intervalo técnico',completed:'Grande final',completed_no_champion:'Encerrado',cancelled:'Encerrado'})[phase]||'Aguardando confirmação oficial';
       set(root,'.tg133-phase',phaseLabel);
-      set(root,'.tg133-now',current?current.names.join(' × '):m?'Aguardando a próxima etapa':'Conectando à Batalha…');
+      set(root,'.tg133-now',current?current.names.join(' × '):m?'Aguardando a próxima etapa':'Conectando ao Festival…');
       set(root,'.tg133-hit',current?.hit||'');
       const match=current&&m?.matches?.get(current.id),cast=root.querySelector('.tg133-cast');
       tg128PaintQueue(cast,match?[match.a,match.b].filter(Boolean).map(id=>{const person=m.people.get(id);return person?.avatar?'<img src="./'+escapeHTML(person.avatar)+'" alt="">':'<span aria-hidden="true">'+escapeHTML((person?.name||'?').slice(0,1))+'</span>';}).join(''):'');
@@ -142,8 +142,40 @@
     };
     render(stage,true);render(phone,false);
   }
+  // F06A: advance only confirmed matches, on the authorized device.
+  async function tgFestivalAdvance(s,t,same){
+    if(!s?.permissions?.controller||!['local','display','remote'].includes(t.role)||!['qualifying','bracket'].includes(s.festival?.state)||!same()||tgFestivalAutoJob||$('tg75-battle-panel')?.open||window.TG75_BATTLE_PANEL?.isWorking?.())return;
+    if((s.voting_windows||[]).some(w=>['open','paused','closed'].includes(w.state)&&!w.result_confirmed))return;
+    const matches=s.matches||[],bindings=s.bindings||[],live=window.TG_APP_CONTEXT.getBattlePerformance(),f=t.festival_id;
+    const display=['local','display'].includes(t.role)&&state.role==='host',production=['local','remote'].includes(t.role);
+    let action=null,p=null,key=null;
+    const captured=matches.filter(m=>m.state==='result_pending'&&bindings.some(b=>b.match_id===m.id&&b.attempt_no===m.attempt_no&&b.state==='captured'&&b.room_id===t.room_id));
+    if(production&&captured.length===1){
+      const m=captured[0],b=bindings.find(b=>b.match_id===m.id&&b.attempt_no===m.attempt_no&&b.state==='captured'&&b.room_id===t.room_id);
+      action='open_vote';p={festival_id:f,match_id:m.id,expected_attempt:m.attempt_no,expected_binding_id:b.id};key=action+':'+b.id;
+    }else if(display&&!state.currentSong&&!state.room.current_song_id&&tgFestivalFinished?.room===t.room_id){
+      const done=tgFestivalFinished,bs=bindings.filter(b=>b.room_id===done.room&&b.song_id===done.song&&b.state==='bound'&&matches.some(m=>m.id===b.match_id&&m.attempt_no===b.attempt_no&&m.state==='singing'));
+      if(bs.length===1){action='capture_performance';p={binding_id:bs[0].id};key=action+':'+bs[0].id;}
+    }else if(display&&live&&!state.finishing){
+      const candidates=matches.filter(m=>['ready','singing'].includes(m.state)&&!bindings.some(b=>b.match_id===m.id&&b.attempt_no===m.attempt_no)&&[m.contestant_a_member_id,m.contestant_b_member_id].filter(Boolean).length===live.singers.length&&[m.contestant_a_member_id,m.contestant_b_member_id].filter(Boolean).every(id=>live.singers.includes((s.members||[]).find(x=>x.id===id)?.user_id)));
+      if(candidates.length===1){const m=candidates[0];action='bind_performance';p={festival_id:f,match_id:m.id,room_id:live.room_id,song_id:live.song_id,expected_attempt:m.attempt_no};key=action+':'+m.id+':'+m.attempt_no+':'+live.song_id;}
+    }
+    if(!action||!same()||tgFestivalAutoAttempt?.key===key&&Date.now()-tgFestivalAutoAttempt.at<15000)return;
+    const job={};tgFestivalAutoJob=job;tgFestivalAutoAttempt={key,at:Date.now()};
+    try{
+      if(action==='bind_performance'){
+        const read=await tg134Read(()=>state.client.rpc('tg34_battle_playlist',{p_action:'read',p_festival:f,p_payload:{}}));
+        const d=read.data,z=(d?.media||[]).find(z=>z.match_id===p.match_id&&z.attempt_no===p.expected_attempt&&z.room_id===p.room_id&&z.song_id===p.song_id);
+        if(!same()||!z||d.festival_id!==f||d.state_version!==s.festival.state_version||window.TG_APP_CONTEXT.getBattlePerformance()?.song_id!==p.song_id)return;
+      }
+      if(!same()||tgFestivalAutoJob!==job||$('tg75-battle-panel')?.open)return;
+      const response=await state.client.rpc('tg_battle_v1_execute',{p_action:action,p_payload:window.TGBattleBridge.validate(action,p)});
+      if(!same()||response.error)return;
+      if(action==='capture_performance')tgFestivalFinished=null;
+    }catch(e){console.debug('Festival: operação aguarda confirmação oficial.');}finally{if(tgFestivalAutoJob===job)tgFestivalAutoJob=null;}
+  }
   async function tg133Sync(t){
-    if(!t||tg133Job||document.hidden||document.querySelector('dialog[open]')||state.emergencyBlocked||state.emergencyClosing)return;
+    if(!t||tg133Job||document.hidden||state.emergencyBlocked||state.emergencyClosing)return;
     const scope=tg07Scope(),auth=window.TG_APP_CONTEXT.getDeviceScope(),c=state.client,ticket={};tg133Job=ticket;
     let timer;const same=()=>tg133Job===ticket&&tg07Current(scope)&&auth===window.TG_APP_CONTEXT.getDeviceScope()&&tg120Current()?.generation===t.generation&&!state.emergencyBlocked&&!state.emergencyClosing;
     try{
@@ -157,7 +189,7 @@
       tg133Model={model:prior,workspace:s,scope,g:t.generation,at:Date.now()};tg133Paint();if(state.role==='remote')tg120PhoneNav();
       const show=await showPending;if(!same())return;
       let model=null;try{if(!show?.error){const x=window.TG120_OFFICIAL_SHOW.normalize(show.data,t.festival_id);if(x.state===s.festival.state&&String(x.version)===String(s.festival.state_version))model=x;}}catch{}
-      tg133Model={model,workspace:s,scope,g:t.generation,at:Date.now()};tg133Paint();
+      tg133Model={model,workspace:s,scope,g:t.generation,at:Date.now()};tg133Paint();if(state.role==='host'&&model)void window.TG120_STAGE_SHOW?.refresh({model,workspace:s});void tgFestivalAdvance(s,t,()=>tg07Current(scope)&&auth===window.TG_APP_CONTEXT.getDeviceScope()&&tg120Current()?.generation===t.generation&&tg120Current()?.festival_id===t.festival_id&&!state.emergencyBlocked&&!state.emergencyClosing);
       if(state.role==='guest'&&!callActive()&&!state.localStream&&!document.querySelector('dialog[open]')){
         const v=(s.voting_windows||[]).find(x=>x.state==='open'&&x.eligible===true&&x.my_ballot_submitted!==true&&Date.parse(x.deadline_at)>Date.now());
         if(v&&v.id!==tg120PhoneVote&&(!tg133VoteAttempt||tg133VoteAttempt.id!==v.id||Date.now()-tg133VoteAttempt.at>=12000)){
@@ -2818,7 +2850,7 @@
     const studio=window.TG74_DIVA_STUDIO;
     return !!(tg105Scope&&tg07Current(tg105Scope)&&studio?.isUnlocked()===true&&studio.isBusy?.()===false&&
       state.role==='host'&&state.room?.owner_id===state.user?.id&&state.room?.status==='open'&&Date.parse(state.room.expires_at)>Date.now()&&
-      tg13Recreational()&&['classic','solo'].includes(state.room.room_mode)&&!state.emergencyBlocked&&!state.emergencyClosing&&
+      (tg13Recreational()&&['classic','solo'].includes(state.room.room_mode)||tg120Room()&&tg120Display()&&!!tg120Current())&&!state.emergencyBlocked&&!state.emergencyClosing&&
       !state.currentSong&&!state.room.current_song_id&&!state.isPlaying&&!state.preflight&&!state.startingSong&&!state.finishing&&
       !tg114Monitor&&!state.soloMic&&!state.localStream&&!state.peers.size&&!recadoShowing&&!tg87DivaAudio&&
       document.body.dataset.currentView==='stage'&&!document.hidden&&navigator.onLine!==false&&
@@ -2834,7 +2866,7 @@
     if(tg105Denied||tg105Pending)return;
     try{
       if(!tg105Audio){const clip=new Audio('./artissizm-football-cup-brazil-funk-565894.mp3');clip.loop=true;clip.preload='none';tg105Audio=clip;clip.onerror=()=>{if(tg105Audio===clip){tg105Denied=true;tg105Pause();}};}
-      const clip=tg105Audio;clip.volume=tg105Volume();clip.muted=false;if(!clip.paused)return;
+      const clip=tg105Audio;clip.volume=tg105Volume()*(tg120Room()&&window.TG120_STAGE_SHOW?.isSpeaking?.()?0.25:1);clip.muted=false;if(!clip.paused)return;
       const ticket={clip};tg105Pending=ticket;
       Promise.resolve(clip.play()).then(()=>{if(tg105Audio!==clip||!tg105Eligible()){clip.muted=true;clip.pause();}}).catch(err=>{if(tg105Audio===clip){if(err?.name!=='AbortError')tg105Denied=true;tg105Pause();}}).finally(()=>{if(tg105Pending===ticket)tg105Pending=null;});
     }catch{tg105Denied=true;tg105Pause();tg105Pending=null;}
@@ -3586,14 +3618,14 @@
       }
       if(!tg07Current(finishScope)||state.currentSong?.id!==completedSong)return;
       if(skipped){try{state.player?.stopVideo();}catch{}}
-      state.currentSong=null;state.playMetrics=null;state.room.current_song_id=null;tgR25ClearSoloReport();tg100ReportPaint();
+      if(!skipped&&tg120Room())tgFestivalFinished={room:completedRoom,song:completedSong};state.currentSong=null;state.playMetrics=null;state.room.current_song_id=null;tgR25ClearSoloReport();tg100ReportPaint();
       if(tg13Recreational())void fetchSongs().catch(err=>console.debug('Fila após apresentação:',err));
       // D001: pontuação registrada ANTES de liberar o microfone solo.
       if(state.soloMic)stopSoloMic();
       // Privacidade: feche os microfones ao fim do show.
       for(const uid of [...state.peers.keys()]){void sendSignal(uid,'bye',tg120RTC(state.peers.get(uid)?.pc)).catch(console.warn);closePeer(uid);}
       if(!skipped&&showResults&&!tg13Recreational()){
-        tg13ScorePrivacy();setNowPlaying(null);showDivaBubble('Apresentação concluída. Consulte o festival para a apuração.','🎤');
+        tg13ScorePrivacy();setNowPlaying(null);showDivaBubble('Apresentação concluída! Preparando a votação oficial…','🎤');
       }
       if(!skipped&&showResults&&tg13Recreational()){
         // A tela cheia da central permanece: a pontuação faz parte da experiência completa.
@@ -3637,7 +3669,7 @@
       }
       $('play-pause').textContent='▶ Reproduzir';queueChanged();
     }catch(err){if(tg07Current(finishScope)){if(tgR25SoloRetry===completedSong&&!state.emergencyBlocked)$('play-pause').textContent='↻ Tentar finalizar';toast('Falha ao finalizar música: '+humanError(err),true);}}
-    finally{if(tg07Current(finishScope))state.finishing=false;}
+    finally{if(tg07Current(finishScope)){state.finishing=false;if(!skipped&&tg120Room()&&!state.currentSong)void tg133Sync(tg120Current());}}
   }
   let tgR13AdvanceConfirmation=null;
   async function advanceSong(options={}){
@@ -5385,7 +5417,7 @@ function renderFullCatalog(){
         if(!await tg108Gate(scope,initial)||!tg07Current(scope)||tg108EndInFlight())return false;
         if(!await tg120Refresh(scope)||!tg07Current(scope))return false;
         if(state.emergencyLatch||tg23Pending!==ticket||state.emergencyClosing)return false;
-        state.emergencyBlocked=false;if(attempt===1){tg134FirstFailure='';setSyncStatus(state.realtimeOk?'live':'fallback');}tg114Guard();if(tg120Room()){void window.TG120_STAGE_SHOW?.refresh();void tg120PhoneTick();if(state.role==='host')void tg133Sync(tg120Current());}return true;
+        state.emergencyBlocked=false;if(attempt===1){tg134FirstFailure='';setSyncStatus(state.realtimeOk?'live':'fallback');}tg114Guard();if(tg120Room()){void tg120PhoneTick();if(state.role==='host')void tg133Sync(tg120Current());}return true;
       }catch(error){
         if(!tg07Current(scope)||tg23Pending!==ticket||tg108EndInFlight())return false;
         if(attempt===0&&tg134Transient(error)&&tg134Idle()){

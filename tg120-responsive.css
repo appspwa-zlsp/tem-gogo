@@ -250,3 +250,14 @@ body[data-tg133-battle=yes] #stage #tg08-stage-battle:not([hidden]){position:sta
 #tg75-battle-panel .tg135-order>div{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
 #tg75-battle-panel .tg135-order small{opacity:.8}
 @media(min-width:900px){#tg75-battle-panel[data-tg135-production=yes]{width:min(94vw,1080px)!important;max-width:94vw!important}#tg75-battle-panel[data-tg135-production=yes] .tg75-scroll{padding:18px 24px}#tg75-battle-panel[data-tg135-production=yes] .tg135-feature{min-height:220px}}
+
+/* Festival F06A: same viewport as the embedded player; explicit history palette in both themes. */
+body[data-tg133-battle=yes] #stage #video-frame:not(:fullscreen):has(.tg120-stage-cinema){position:relative!important;aspect-ratio:16/9!important;width:100%!important;height:auto!important;min-height:0!important;overflow:hidden!important}
+body[data-tg133-battle=yes] #stage #video-frame #video-placeholder:has(>.tg120-stage-cinema){position:absolute!important;inset:0!important;width:100%!important;height:100%!important;display:block!important;z-index:5!important;background:#1a0e2c!important;overflow:hidden!important}
+body[data-tg133-battle=yes] #stage #video-frame .tg120-stage-cinema{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;overflow:auto!important;border-radius:inherit;box-sizing:border-box}
+#tg93-history-panel{background:#20182b!important;color:#fff!important}
+#tg93-history-panel :is(.card-eyebrow,.hub-empty,.my-rooms-heading,p,small){color:#e5d9ef!important}
+#tg93-history-panel .hub-room-card{background:#30243d!important;color:#fff!important;border-color:#9b7eae!important}
+#tg93-history-panel .hub-room-card :is(strong,.hub-room-arrow){color:#fff!important}
+#tg93-history-panel .hub-room-card small{color:#e5d9ef!important}
+#tg93-history-panel :is(.button-outline,.button-primary){background:#f4eafa!important;color:#2c193d!important;border-color:#c6a7dc!important}
