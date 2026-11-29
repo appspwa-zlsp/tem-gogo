@@ -4885,6 +4885,39 @@ function renderFullCatalog(){
     $('tg16-password-form').reset();
     for(const id of ['tg16-old-password','tg16-new-password','tg16-confirm-password'])$(id).type='password';
     $('tg192-show-password').checked=false;
+    $('tg-password-mfa').hidden=true;$('tg-password-factor').replaceChildren();$('tg-password-code').value='';
+  }
+  function tgPasswordError(e){
+    const s=String(e?.code||'')+' '+String(e?.message||'');
+    if(/mfa_verification_failed|mfa_challenge_expired|invalid.*(?:totp|code)/i.test(s))return 'Código inválido ou expirado. Use o código atual do autenticador.';
+    if(/insufficient_aal|aal2|\bmfa\b/i.test(s))return 'Confirme a identidade com seu aplicativo autenticador.';
+    if(/same_password|different.*password/i.test(s))return 'Escolha uma senha diferente da anterior.';
+    if(/weak_password|password should|password.*weak/i.test(s))return 'Escolha uma senha mais forte, com pelo menos 10 caracteres, letras e números.';
+    if(/session_not_found|session_expired|bad_jwt|invalid_jwt|refresh_token|otp_expired|authsessionmissing/i.test(s+' '+String(e?.name||'')))return 'Sua sessão expirou. Solicite um novo link em Esqueci minha senha.';
+    if(/reauthentication_needed|reauthentication_not_valid/i.test(s))return 'O servidor exige uma nova confirmação de identidade. Solicite um novo link de recuperação.';
+    if(/rate.limit|too many|429/i.test(s))return 'Muitas tentativas. Aguarde um pouco antes de tentar novamente.';
+    if(/network|failed to fetch|timeout/i.test(s))return 'Confira sua conexão e tente novamente.';
+    if(e?.message==='Não foi possível confirmar a senha atual.')return e.message;
+    return 'Não foi possível salvar a nova senha. Confira a sessão ou solicite outro link de recuperação.';
+  }
+  async function tgPasswordMfaFields(valid){
+    const {data,error}=await state.client.auth.mfa.listFactors();if(error)throw error;if(!valid())return;
+    const factors=(data?.totp||[]).filter(f=>f.status==='verified'&&typeof f.id==='string');
+    const select=$('tg-password-factor'),previous=select.value;select.replaceChildren();
+    for(const [i,f] of factors.entries()){const opt=document.createElement('option');opt.value=f.id;opt.textContent=f.friendly_name||'Autenticador '+(i+1);select.append(opt);}
+    if(factors.some(f=>f.id===previous))select.value=previous;
+    $('tg-password-mfa').hidden=!factors.length;
+    $('tg16-password-feedback').textContent=factors.length?'Digite o código de seis números do seu autenticador e toque em Salvar nova senha.':'A conta exige verificação adicional, mas nenhum autenticador compatível foi encontrado. Procure o suporte.';
+  }
+  async function tgPasswordConfirmMfa(valid){
+    const aal=await state.client.auth.mfa.getAuthenticatorAssuranceLevel();if(aal.error)throw aal.error;if(!valid())return false;
+    if(aal.data?.nextLevel!=='aal2'||aal.data?.currentLevel==='aal2')return true;
+    const code=$('tg-password-code').value.trim(),factorId=$('tg-password-factor').value;
+    if($('tg-password-mfa').hidden||!/^\d{6}$/.test(code)||!factorId){await tgPasswordMfaFields(valid);return false;}
+    const verified=await state.client.auth.mfa.challengeAndVerify({factorId,code});$('tg-password-code').value='';if(verified.error)throw verified.error;if(!valid())return false;
+    const level=await state.client.auth.mfa.getAuthenticatorAssuranceLevel();if(level.error)throw level.error;if(!valid())return false;
+    if(level.data?.currentLevel!=='aal2')throw {code:'insufficient_aal'};
+    $('tg-password-mfa').hidden=true;return true;
   }
   function tgR17ClearPasswordContext(){
     tgR17RecoveryUid=null;state.recoveryVerified=false;recoveryMode=false;tgR17PasswordContext=null;
@@ -4911,13 +4944,18 @@ function renderFullCatalog(){
     try{
       if(!context.recovery){const email=state.user?.email;if(!email||!current)throw new Error('Digite sua senha atual.');const {data,error}=await state.client.auth.signInWithPassword({email,password:current});if(error||data?.user?.id!==context.uid)throw new Error('Não foi possível confirmar a senha atual.');}
       if(!valid())return;
+      if(!await tgPasswordConfirmMfa(valid)||!valid())return;
       const {error}=await state.client.auth.updateUser({password:pwd});if(error)throw error;
       if(!valid())return;
       const wasRecovery=context.recovery;
       const url=new URL(location.href),returnRoom=normalizeRoom(url.searchParams.get('remote')==='1'?null:url.searchParams.get('room')||sessionStorage.getItem('tg20-auth-return-room'));
       localStorage.removeItem('tem-gogo-upgrading-account');tgR17ClearPasswordContext();state.recoveryIntent=false;$('access-tabs').hidden=false;toast('Senha atualizada com sucesso! 🔒');
       if(wasRecovery){sessionStorage.removeItem('tg20-auth-return-room');const clean=new URL('./',location.href);if(validRoom(returnRoom))clean.searchParams.set('room',returnRoom);history.replaceState(null,'',clean.href);if(validRoom(returnRoom))showGuestEntry(returnRoom);else await openLobby();}
-    }catch(e){if(valid())feedback.textContent=humanError(e);}
+    }catch(e){if(valid()){
+      const s=String(e?.code||'')+' '+String(e?.message||'');
+      if(/insufficient_aal|aal2/i.test(s)){try{await tgPasswordMfaFields(valid);}catch(err){if(valid())feedback.textContent=tgPasswordError(err);}}
+      else feedback.textContent=tgPasswordError(e);
+    }}
     finally{if(tgR17PasswordPending===context){tgR17PasswordPending=null;setLoading(button,false);$('tg16-password-close').disabled=false;}}
   }
   async function forgotPassword(){
