@@ -64,7 +64,7 @@ function hostProfile(){
       localStorage.setItem('tem-gogo-display-name',name);
       const selected=wrap.querySelector('input:checked');if(selected)b.setAvatar(selected.value);
       feedback.textContent='Perfil salvo!';setTimeout(()=>dlg.close(),400);
-    }catch(e){feedback.textContent='Não foi possível salvar: '+(e.message||e);}
+    }catch(e){feedback.textContent=window.TG120_FEEDBACK.error(e,'profile');}
     finally{btn.disabled=false;}
   });
 }
