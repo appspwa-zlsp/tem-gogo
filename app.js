@@ -74,7 +74,7 @@
 
   // C120.17: approved competitor enters the linked stage from the festival, not a second invitation.
   let tg120PhoneJob=null,tg120PhoneBeat=0,tg120PhoneVote=null;
-  function tg120PhoneReset(){tg120PhoneJob=null;tg120PhoneBeat=0;tg120PhoneVote=null;for(const id of ['tg120-guest-battle','tg120-remote-battle'])$(id)?.remove();}
+  function tg120PhoneReset(){tg133Reset();tg120PhoneJob=null;tg120PhoneBeat=0;tg120PhoneVote=null;for(const id of ['tg120-guest-battle','tg120-remote-battle'])$(id)?.remove();}
   async function tg120OpenParticipant(f,isCurrent){
     if(cfg.TG120_DEVICE_UI_ALLOWED!==true||!state.user||isAnonymous(state.user)||!isCurrent())throw Error('Acesso competitivo não confirmado.');
     if(state.room){const t=tg120Current();if(t?.festival_id===f&&['member','remote','local'].includes(t.role))return true;throw Error('Saia da outra sala antes de abrir o microfone.');}
@@ -100,6 +100,62 @@
     if(!b){b=document.createElement('button');b.type='button';b.id=id;b.className='button button-soft';b.textContent='🏆 Minha Batalha';header.append(b);b.addEventListener('click',()=>{const now=tg120Current();if(now&&!state.localStream&&!callActive()&&!state.emergencyBlocked)void window.TG75_BATTLE_PANEL?.open({intro:false,festival:now.festival_id});});}
     b.hidden=callActive()||!!state.localStream;b.disabled=state.emergencyBlocked;
   }
+  // F05B: official championship overview; never derives results from the recreational queue.
+  let tg133Model=null,tg133Job=null,tg133VoteAttempt=null;
+  function tg133Reset(){tg133Model=null;tg133Job=null;tg133VoteAttempt=null;}
+  function tg133Paint(){
+    const reserved=state.room?.tg30_battle_reserved===true,active=reserved&&tg120Room()&&!state.emergencyBlocked&&!state.emergencyClosing;
+    document.body.dataset.tg133Battle=reserved?'yes':'no';
+    const stage=$('tg133-stage'),phone=$('tg133-guest');if(!stage||!phone)return;
+    stage.hidden=!(active&&state.role==='host');phone.hidden=!(active&&state.role==='guest'&&!callActive());
+    if(!active)return;
+    const t=tg120Current(),v=t&&tg133Model&&tg07Current(tg133Model.scope)&&tg133Model.g===t.generation&&Date.now()-tg133Model.at<=12000?tg133Model:null;
+    const set=(root,selector,value)=>{const e=root.querySelector(selector);if(e&&e.textContent!==value)e.textContent=value;};
+    const render=(root,isStage)=>{
+      if(root.hidden)return;
+      const m=v?.model,s=v?.workspace,rows=m?window.TG120_OFFICIAL_SHOW.lineup(m):[],phase=m?.state||'';
+      const current=rows.find(x=>['singing','result_pending','voting','postponed'].includes(x.state))||rows.find(x=>x.state==='ready');
+      const windowVote=(s?.voting_windows||[]).find(x=>['open','paused','closed'].includes(x.state)&&!x.result_confirmed);
+      const binding=current&&(s?.bindings||[]).find(x=>x.match_id===current.id);
+      const canVote=windowVote?.state==='open'&&windowVote.eligible===true&&windowVote.my_ballot_submitted!==true&&Date.parse(windowVote.deadline_at)>Date.now();
+      const phaseLabel=({qualifying:'Classificatória',bracket:'Chaveamento e duelos',intermission:'Intervalo',technical_intermission:'Intervalo técnico',completed:'Grande final',completed_no_champion:'Encerrado',cancelled:'Encerrado'})[phase]||'Aguardando confirmação oficial';
+      set(root,'.tg133-phase',phaseLabel);
+      set(root,'.tg133-now',current?current.names.join(' × '):m?'Aguardando a próxima etapa':'Conectando à Batalha…');
+      set(root,'.tg133-hit',current?.hit||'');
+      const status=windowVote?(windowVote.state==='open'?(canVote?'É hora do seu voto!':windowVote.my_ballot_submitted?'Voto registrado.':'Votação em andamento.'):windowVote.state==='paused'?'Votação pausada.':'Aguardando apuração oficial.'):current?.state==='result_pending'?'Avaliação registrada. A produção vai abrir a votação.':current?.state==='singing'?(isStage?'Apresentação ao vivo':'Acompanhe o show.'):current?.state==='postponed'?'Apresentação em pausa.':current?'Prepare-se para a próxima apresentação.':'Aguarde a orientação da Diva.';
+      set(root,'.tg133-status',status);
+      const vote=root.querySelector('.tg133-open'),label=isStage?(windowVote?'Acompanhar votação':current?.state==='result_pending'?'Abrir votação':current?.state==='singing'&&binding?.state==='bound'&&!state.currentSong?'Confirmar avaliação':current?.state==='ready'?'Preparar apresentação':'Comandar campeonato'):(canVote?'⭐ Votar agora':'Ver Batalha e resultados');
+      if(vote){vote.textContent=label;vote.disabled=!v||!t;}
+      const order=root.querySelector('.tg133-order'),visible=rows.filter(x=>phase==='qualifying'?x.kind==='qualifier':x.kind!=='qualifier');
+      const orderHtml=visible.length?visible.map((x,i)=>'<div class="tg133-slot" data-state="'+escapeHTML(x.state)+'"><b>'+String(i+1).padStart(2,'0')+'</b><div><strong>'+escapeHTML(x.names.join(' × '))+'</strong><small>'+escapeHTML(({ready:'Aguardando',singing:'No palco',result_pending:'Avaliação',voting:'Votação',completed:'Concluída',postponed:'Em pausa'})[x.state]||'A definir')+(x.hit?' · '+escapeHTML(x.hit):'')+'</small></div></div>').join(''):'<p>A ordem oficial aparecerá aqui.</p>';
+      tg128PaintQueue(order,orderHtml);
+      const result=root.querySelector('.tg133-results');let resultHtml='';
+      if(m?.seeds?.size)resultHtml='<h3>Classificação oficial</h3>'+[...m.seeds].map(([n,id])=>'<p><b>'+n+'º</b> '+escapeHTML(m.people.get(id)?.name||'A definir')+'</p>').join('');
+      if(m?.plan)resultHtml+='<h3>Chave oficial</h3>'+window.TG120_OFFICIAL_SHOW.bracket(m);
+      tg128PaintQueue(result,resultHtml);
+    };
+    render(stage,true);render(phone,false);
+  }
+  async function tg133Sync(t){
+    if(!t||tg133Job||document.hidden||document.querySelector('dialog[open]')||state.emergencyBlocked||state.emergencyClosing)return;
+    const scope=tg07Scope(),auth=window.TG_APP_CONTEXT.getDeviceScope(),c=state.client,ticket={};tg133Job=ticket;
+    let timer;const same=()=>tg133Job===ticket&&tg07Current(scope)&&auth===window.TG_APP_CONTEXT.getDeviceScope()&&tg120Current()?.generation===t.generation&&!state.emergencyBlocked&&!state.emergencyClosing;
+    try{
+      const [show,workspace]=await Promise.race([Promise.all([c.rpc('tg120_show_state',{p_festival:t.festival_id}),c.rpc('tg30_battle_workspace',{p_festival:t.festival_id})]),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),4500);})]);
+      if(!same()||show.error||workspace.error)return;
+      const model=window.TG120_OFFICIAL_SHOW.normalize(show.data,t.festival_id),s=workspace.data;
+      if(s?.workspace_version!==1||s?.festival?.id!==t.festival_id||s.festival.state!==model.state||String(s.festival.state_version)!==String(model.version))return;
+      tg133Model={model,workspace:s,scope,g:t.generation,at:Date.now()};tg133Paint();
+      if(state.role==='guest'&&!callActive()&&!state.localStream&&!document.querySelector('dialog[open]')){
+        const v=(s.voting_windows||[]).find(x=>x.state==='open'&&x.eligible===true&&x.my_ballot_submitted!==true&&Date.parse(x.deadline_at)>Date.now());
+        if(v&&v.id!==tg120PhoneVote&&(!tg133VoteAttempt||tg133VoteAttempt.id!==v.id||Date.now()-tg133VoteAttempt.at>=12000)){
+          tg133VoteAttempt={id:v.id,at:Date.now()};
+          await window.TG75_BATTLE_PANEL?.open({intro:false,festival:t.festival_id});
+          if(same()&&$('tg75-battle-panel')?.open&&[...$('tg75-battle-panel').querySelectorAll('form[data-vote]')].some(x=>x.dataset.vote===v.id))tg120PhoneVote=v.id;
+        }
+      }
+    }catch{}finally{clearTimeout(timer);if(tg133Job===ticket)tg133Job=null;tg133Paint();}
+  }
   async function tg120PhoneTick(){
     const t=tg120Current();if(!t||!isPhoneSingerRole()||state.emergencyBlocked)return;
     tg120PhoneNav();
@@ -112,11 +168,7 @@
         const beat=await c.rpc('tg_battle_v1_execute',{p_action:'heartbeat',p_payload:{festival_id:t.festival_id}});
         if(!current())return;if(!beat.error)tg120PhoneBeat=Date.now();
       }
-      if(state.role!=='guest'||state.localStream||callActive()||document.hidden||document.querySelector('dialog[open]'))return;
-      const r=await c.rpc('tg30_battle_workspace',{p_festival:t.festival_id});
-      if(!current()||r.error||r.data?.workspace_version!==1||r.data?.festival?.id!==t.festival_id||state.localStream||callActive()||document.querySelector('dialog[open]'))return;
-      const w=(Array.isArray(r.data.voting_windows)?r.data.voting_windows:[]).find(w=>w.state==='open'&&w.eligible===true&&w.my_ballot_submitted!==true&&Date.parse(w.deadline_at)>Date.now());
-      if(w&&w.id!==tg120PhoneVote){tg120PhoneVote=w.id;await window.TG75_BATTLE_PANEL?.open({intro:false,festival:t.festival_id});}
+      if(current()&&state.role==='guest')await tg133Sync(t);
     }catch{}finally{if(tg120PhoneJob===ticket)tg120PhoneJob=null;}
   }
   const tg108EndInFlight=()=>!!tg108Ending&&tg07Current(tg108Ending.scope);
@@ -1097,7 +1149,7 @@
   function show(id) { const isStage=id==='stage'&&state.role==='host'&&state.room&&state.room.owner_id===state.user?.id;
     let chosen='glam';try{chosen=(isStage?localStorage.getItem('tg30-stage-theme:'+state.room.id):null)||localStorage.getItem('tem-gogo-theme')||'glam';}catch{}
     applyTheme(chosen,false,isStage?'stage':'render');
-    const previous=document.body.dataset.currentView;document.body.dataset.currentView=id; document.querySelectorAll('.view').forEach(el => el.hidden = el.id !== id); if(previous!==id)window.scrollTo({top:0});if(['lobby','stage','tg18-remote'].includes(id)){const marker={temGogo:true,tg120Nav:true,view:id,room:state.room?.id||null};if(history.state?.tg120Nav)history.replaceState(marker,'',location.href);else history.pushState(marker,'',location.href);} tg193ScheduleTour(id); window.dispatchEvent(new CustomEvent('temgogo:view',{detail:{view:id}})); }
+    const previous=document.body.dataset.currentView;document.body.dataset.currentView=id; document.querySelectorAll('.view').forEach(el => el.hidden = el.id !== id); if(previous!==id)window.scrollTo({top:0});if(['lobby','stage','tg18-remote'].includes(id)){const marker={temGogo:true,tg120Nav:true,view:id,room:state.room?.id||null};if(history.state?.tg120Nav)history.replaceState(marker,'',location.href);else history.pushState(marker,'',location.href);} tg193ScheduleTour(id);tg133Paint(); window.dispatchEvent(new CustomEvent('temgogo:view',{detail:{view:id}})); }
   function configured() { return !!(cfg.SUPABASE_URL?.startsWith('https://') && cfg.SUPABASE_ANON_KEY?.length > 25); }
   function formatTime(sec) { sec = Math.max(0, Math.floor(Number(sec) || 0)); return `${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`; }
   function wait(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
@@ -2450,7 +2502,7 @@
     if(partners.length===1)return callRPC('karaoke_enqueue_duet',{p_room:scope.room,p_video:video,p_title:title,p_partner:partners[0]});
     return callRPC('karaoke_enqueue',{p_room:scope.room,p_video:video,p_title:title});
   }
-  function renderAll(){renderQueue();renderMembers();if(state.role==='host'){renderMics();renderStageRanking();renderLiveScore();renderPreflightHost();}}
+  function renderAll(){renderQueue();renderMembers();if(state.role==='host'){renderMics();renderStageRanking();renderLiveScore();renderPreflightHost();}tg133Paint();}
   function renderMembers(){if(state.role==='host')$('stage-count').textContent=`👥 ${state.members.length+(state.members.some(m=>m.user_id===state.room?.owner_id)?0:1)} na festa`;}
   // C120.28: preserve live DOM when the confirmed presentation has not changed.
   const tg128QueuePaint=new WeakMap(),tg128PeoplePaint=new WeakMap();
@@ -4047,6 +4099,7 @@ function renderCatalog(){
   });
 }
 async function openFullCatalog(){
+  if(state.room?.tg30_battle_reserved===true){toast('As músicas da Batalha são definidas na montagem do campeonato.');return;}
   if(state.emergencyBlocked){toast('A sala está em pausa de segurança. Aguarde a reconexão.',true);return;}
   if(isPhoneSingerRole()&&callActive()){toast('Conclua sua apresentação antes de escolher músicas.',true);return;}
   if(!state.room){toast('Entre em uma festa para ver o catálogo.',true);return;}
@@ -4361,7 +4414,7 @@ function renderFullCatalog(){
       tg105Tick();sampleAudio();cycles++;if(cycles%35===0)tg102WakeTick();
       if(cycles%72===0&&isPhoneSingerRole()&&state.guestPreflightSong)void notifyPreflightGuest();
       if(cycles%36===0&&state.role==='host'&&state.preflight)renderPreflightHost();
-      if(cycles%7===0){tg94PaintBis();updateVideoProgress();if(state.role==='host')renderMics();else {tg90PaintPhone();if(state.role==='guest'){tg132Paint();tg131AskRoster();if(tg131Classic()&&callActive()&&!tg120QueueWrite&&$('catalog-dialog')?.open){if($('tg124-choice-dialog')?.open)$('tg124-choice-dialog').close();$('catalog-dialog').close();}}}}
+      if(cycles%7===0){tg94PaintBis();updateVideoProgress();if(tg120Room())tg133Paint();if(state.role==='host')renderMics();else {tg90PaintPhone();if(state.role==='guest'){tg132Paint();tg131AskRoster();if(tg131Classic()&&callActive()&&!tg120QueueWrite&&$('catalog-dialog')?.open){if($('tg124-choice-dialog')?.open)$('tg124-choice-dialog').close();$('catalog-dialog').close();}}}}
       if(cycles%10===0 && state.role==='host' && state.currentSong)tg39PollMic();
     },140);
   }
@@ -5042,7 +5095,8 @@ function renderFullCatalog(){
       }
       const button=e.target.closest('[data-play-song]');if(button){const song=state.songs.find(s=>s.id===button.dataset.playSong);if(song)void prepareSong(song);}
     });
-    $('open-add-song').addEventListener('click',()=>{const field=$('host-duet-choice');if(field)field.hidden=tg131Classic()||state.room?.room_mode==='solo';$('song-dialog').showModal();});
+    $('tg133-guest-open').addEventListener('click',()=>{const t=tg120Current();if(t&&state.role==='guest'&&!callActive()&&!state.localStream&&!state.emergencyBlocked)void window.TG75_BATTLE_PANEL?.open({intro:false,festival:t.festival_id});});
+    $('open-add-song').addEventListener('click',()=>{if(state.room?.tg30_battle_reserved===true){toast('Use as músicas oficiais da Batalha.');return;}const field=$('host-duet-choice');if(field)field.hidden=tg131Classic()||state.room?.room_mode==='solo';$('song-dialog').showModal();});
     $('playlist-import-submit').addEventListener('click',importPlaylistManual);
     $('open-scoreboard').addEventListener('click',openScoreboard);
     $('reopen-recap').addEventListener('click',reopenLastRecap);
@@ -5297,7 +5351,7 @@ function renderFullCatalog(){
         state.emergencyGeneration=generation;
         if(!await tg108Gate(scope,initial)||!tg07Current(scope)||tg108EndInFlight())return false;
         if(!await tg120Refresh(scope)||!tg07Current(scope))return false;
-        state.emergencyBlocked=false;tg114Guard();if(tg120Room()){void window.TG120_STAGE_SHOW?.refresh();void tg120PhoneTick();}return true;
+        state.emergencyBlocked=false;tg114Guard();if(tg120Room()){void window.TG120_STAGE_SHOW?.refresh();void tg120PhoneTick();if(state.role==='host')void tg133Sync(tg120Current());}return true;
       }catch{if(tg07Current(scope)&&tg23Pending===ticket&&!tg108EndInFlight())tg23Suspend('Não conseguimos consultar a segurança da sala. O áudio foi interrompido por precaução; isso não confirma uma suspensão administrativa. Verifique a conexão e entre novamente.', 'connection');return false;}
       finally{clearTimeout(timer);if(tg23Pending===ticket)tg23Pending=null;}
     })();return ticket.promise;

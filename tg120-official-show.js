@@ -30,6 +30,7 @@ function bracket(m){
  const mobile=nodes.slice().sort((a,b)=>a.round-b.round||a.pair-b.pair).map(f=>{const x=m.byFixture.get(f.key),label=f.kind==='final'?'Final':'Rodada '+f.round+' · Duelo '+f.pair;return '<article><small>'+esc(label)+'</small>'+[[x?.a,f.left],[x?.b,f.right]].map(([id,s])=>'<span'+(id&&x?.winner===id?' class="tg120-bracket-winner"':'')+'>'+esc(id?name(m,id):source(s))+'</span>').join('')+'</article>';}).join('');
  return '<div class="tg120-official-bracket"><svg role="img" aria-label="Chave oficial da Batalha" viewBox="0 0 '+(rounds*240)+' '+(p.bracket_size*48+28)+'">'+paths+cards+'</svg><div class="tg120-bracket-rounds">'+mobile+'</div>'+(bronze?'<p>🥉 Bronze: '+esc(b?.a?name(m,b.a):'A definir')+' × '+esc(b?.b?name(m,b.b):'A definir')+(b?.winner?' · Vencedor: '+esc(name(m,b.winner)):'')+'</p>':'')+'</div>';
 }
+function lineup(m){return [...m.matches.values()].map(x=>({id:x.match_id,kind:x.kind,stage:x.stage_order,state:x.state,names:[name(m,x.a),...(x.b?[name(m,x.b)]:[])],hit:typeof x.hit==='string'?x.hit:'',winner:x.winner?name(m,x.winner):null}));}
 function scene(m,workspace,now=Date.now()){
  if(!m||workspace?.festival?.id!==m.f||workspace.festival.state!==m.state)return null;
  const ms=[...m.matches.values()],active=ms.filter(x=>x.state==='singing');if(active.length)return null;
@@ -41,13 +42,14 @@ function scene(m,workspace,now=Date.now()){
  else if(ws.length===1){const w=ws[0],match=m.matches.get(w.match_id);if(!match)return null;key='vote:'+w.id+':'+w.state;html='<h2>'+(w.state==='open'?'Hora das estrelas!':w.state==='paused'?'Votação pausada':'E quem vai avançar?')+'</h2><div class="tg120-versus">'+fighter(m,match.a)+(match.b?'<b>VS</b>'+fighter(m,match.b):'')+'</div>'+(w.state==='open'&&Number.isFinite(Date.parse(w.deadline_at))?'<p data-tg120-vote-end="'+esc(w.deadline_at)+'">'+Math.max(0,Math.ceil((Date.parse(w.deadline_at)-now)/1000))+' s</p>':'');}
  else if(ws.length>1)return null;
  else if(['intermission','technical_intermission'].includes(m.state)){key=m.state;html='<h2>Intervalo</h2><p>Aguarde a orientação da produção.</p>';}
- else if(ready.length===1){const x=ready[0];key='ready:'+x.match_id+':'+x.attempt+':'+(x.hit||'');html='<small>'+esc(x.kind==='qualifier'?'Classificatória':x.kind==='final'?'Grande final':'Duelo de estrelas')+'</small><div class="tg120-versus">'+fighter(m,x.a)+(x.b?'<b>VS</b>'+fighter(m,x.b):'')+'</div>'+(x.hit?'<div class="tg120-hit"><small>O hit confirmado é…</small><h3>'+esc(x.hit)+'</h3></div>':'');}
+ else if(ms.some(x=>x.state==='result_pending')){const x=ms.find(x=>x.state==='result_pending');key='evaluation:'+x.match_id;html='<h2>Avaliação da apresentação</h2><div class="tg120-versus">'+fighter(m,x.a)+(x.b?'<b>VS</b>'+fighter(m,x.b):'')+'</div><p>Aguarde a confirmação oficial e a abertura da votação.</p>';}
+ else if(ready.length>=1){const x=ready[0];key='ready:'+x.match_id+':'+x.attempt+':'+(x.hit||'');html='<small>'+esc(x.kind==='qualifier'?'Classificatória':x.kind==='final'?'Grande final':'Duelo de estrelas')+'</small><div class="tg120-versus">'+fighter(m,x.a)+(x.b?'<b>VS</b>'+fighter(m,x.b):'')+'</div>'+(x.hit?'<div class="tg120-hit"><small>O hit confirmado é…</small><h3>'+esc(x.hit)+'</h3></div>':'');}
  else if(last){key='result:'+last.match_id+':'+last.attempt+':'+last.winner;html='<small>Resultado oficial</small><h2>Uma estrela avançou!</h2>'+fighter(m,last.winner);}
  else {key=m.state+':waiting';html='<h2>'+(['draft','registration'].includes(m.state)?'Todo mundo no camarim!':'O espetáculo continua')+'</h2><p>Aguarde a próxima chamada oficial.</p>';}
  if(m.plan)html+=bracket(m);
  return {key:m.f+':'+key+':'+JSON.stringify(ms.map(x=>[x.match_id,x.state,x.winner])),html};
 }
-const api=Object.freeze({normalize,bracket,scene,fighter});
+const api=Object.freeze({normalize,bracket,scene,fighter,lineup});
 if(typeof module==='object'&&module.exports){module.exports=api;return;}
 root.TG120_OFFICIAL_SHOW=api;
 let job=null,shown=null,at=0,pending=null,layer=null,voice=null,voiceTimer=null,caption=null,lastKey='',currentSnapshot=null;
