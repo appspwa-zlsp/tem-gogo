@@ -56,7 +56,7 @@ let job=null,shown=null,at=0,pending=null,layer=null,voice=null,voiceTimer=null,
 const ctx=()=>root.TG_APP_CONTEXT;
 function scope(){const a=ctx(),t=a?.getBattleTransport?.(),s=a?.getBattleShowAudio?.();return root.TEM_GOGO_CONFIG?.TG120_DEVICE_UI_ALLOWED===true&&s&&t&&['local','display'].includes(t.role)&&t.room_id===s.room&&!document.querySelector('dialog[open]')?{room:s.room,uid:s.uid,epoch:s.epoch,g:t.generation,f:t.festival_id,c:a.getClient(),auth:a.getDeviceScope()}:null;}
 const same=a=>{const b=scope();return !!a&&!!b&&['room','uid','epoch','g','f','c','auth'].every(k=>a[k]===b[k]);};
-function stopVoice(){clearTimeout(voiceTimer);voiceTimer=null;const v=voice;voice=null;if(v)try{v.onended=null;v.onerror=null;v.ontimeupdate=null;v.pause();v.removeAttribute('src');v.load();}catch{}if(caption)caption.textContent='';}
+function stopVoice(){clearTimeout(voiceTimer);voiceTimer=null;const v=voice;voice=null;if(v)try{v.onended=null;v.onerror=null;v.ontimeupdate=null;v.pause();v.removeAttribute('src');v.load();}catch{}if(caption)caption.textContent='';const presenter=layer?.querySelector('.tg120-presenter');if(presenter)presenter.hidden=true;}
 function clear(){job=null;pending=null;shown=null;currentSnapshot=null;currentModel=null;currentScene=null;at=0;lastKey='';sequence=null;stopVoice();layer?.remove();layer=null;caption=null;delete document.body.dataset.tgFestivalReveal;}
 function reveal(n){if(!sequence||!layer)return;sequence.phase=Math.max(sequence.phase,n);layer.dataset.reveal=String(sequence.phase);if(currentScene?.ready)document.body.dataset.tgFestivalReveal=String(sequence.phase);}
 function intents(a,m,w){
@@ -72,7 +72,7 @@ function paint(x,a){
  if(x.key!==lastKey){
    pending=null;stopVoice();lastKey=x.key;
    sequence={key:x.key,phase:x.ready?0:3,done:new Set(),failed:new Map(),created:Date.now(),complete:!x.ready};
-   layer.innerHTML='<div class="tg120-stage-scene">'+x.html+'</div><p class="tg120-stage-caption" aria-live="polite"></p>';
+   layer.innerHTML='<div class="tg120-presenter" hidden><img src="./diva-busto.png" alt="Diva Gogó"><strong>DIVA GOGÓ</strong></div><div class="tg120-stage-scene">'+x.html+'</div><p class="tg120-stage-caption" aria-live="polite"></p>';
    caption=layer.querySelector('.tg120-stage-caption');layer.dataset.ready=String(x.ready);layer.dataset.duel=String(x.duel);if(!x.ready)delete document.body.dataset.tgFestivalReveal;reveal(sequence.phase);
  }else if(x.ready&&previousScene?.hit!==x.hit){if(sequence.phase===3&&x.hit){sequence.phase=2;sequence.complete=false;sequence.visual=false;reveal(2);}layer.querySelector('.tg120-stage-scene').innerHTML=x.html;}else if(!x.ready&&!voice&&!pending&&sequence?.html!==x.html){layer.querySelector('.tg120-stage-scene').innerHTML=x.html;}
  if(sequence)sequence.html=x.html;
@@ -104,12 +104,13 @@ async function speak(a,m,w){
    const v=root.TG74_VOICES?.find(v=>v.id===intent.id&&r.data?.id===v.id);
    if(r.error||!v||typeof r.data.caption!=='string'||r.data.caption.length<3||r.data.caption.length>600)throw Error('cue not confirmed');
    if(caption)caption.textContent=r.data.caption;
+   if(['battle_abertura','battle_classificatoria','battle_final'].includes(intent.event)){const presenter=layer?.querySelector('.tg120-presenter');if(presenter)presenter.hidden=false;}
    if(intent.event==='battle_confronto')reveal(1);
    if(!studio.isUnlocked()||!(studio.getVolume()>0)||document.body.classList.contains('tg93-voice-previews-off')){voiceTimer=setTimeout(effect,4500);return;}
    const clip=new Audio(new URL(v.file,document.baseURI).href);voice=clip;clip.volume=studio.getVolume()/100;
    clip.ontimeupdate=()=>{if(!active()){stopVoice();return;}if(intent.event==='battle_confronto'&&Number.isFinite(clip.duration)&&clip.currentTime>=clip.duration*.55)reveal(2);};
    clip.onended=effect;clip.onerror=effect;voiceTimer=setTimeout(effect,90000);
-   try{await clip.play();}catch{if(active()){stopVoice();if(caption)caption.textContent=r.data.caption;voiceTimer=setTimeout(effect,4500);}}
+   try{await clip.play();}catch{if(active()){stopVoice();if(caption)caption.textContent=r.data.caption;const presenter=layer?.querySelector('.tg120-presenter');if(presenter&&['battle_abertura','battle_classificatoria','battle_final'].includes(intent.event))presenter.hidden=false;voiceTimer=setTimeout(effect,4500);}}
  }catch{if(pending===k&&sequence===seq){const count=(retry?.count||0)+1;seq.failed.set(intent.key,{count,at:Date.now()});if(count>=2){seq.done.add(intent.key);if(currentScene?.ready&&!remaining(a,m,w).length)scheduleVisual(a,seq);}}}
  finally{if(pending===k)pending=null;}
 }

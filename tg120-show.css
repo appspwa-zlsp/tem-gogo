@@ -20,3 +20,10 @@
 
 /* Do not spoil the reveal in the TV's parallel status rail. */
 body[data-tg-festival-reveal="0"] #tg133-stage :is(.tg133-now,.tg133-cast,.tg133-hit,.tg133-order),body[data-tg-festival-reveal="1"] #tg133-stage :is(.tg133-now,.tg133-cast,.tg133-hit,.tg133-order),body[data-tg-festival-reveal="2"] #tg133-stage :is(.tg133-hit,.tg133-slot small),body[data-tg-festival-reveal]:not([data-tg-festival-reveal="3"]) #stage #now-title{visibility:hidden!important}
+
+/* F06J — Diva on camera during the official opening and qualifying introduction. */
+#stage .tg120-stage-cinema .tg120-presenter{display:flex;flex:1 1 auto;min-height:0;width:100%;align-items:center;justify-content:center;flex-direction:column;gap:4px;color:#ffd88a;font-size:clamp(11px,1.4vw,17px);letter-spacing:.12em}
+#stage .tg120-stage-cinema .tg120-presenter img{height:min(25vh,210px);max-height:100%;max-width:70%;object-fit:contain;filter:drop-shadow(0 0 18px #bb75e988)}
+#stage .tg120-stage-cinema .tg120-presenter[hidden]{display:none!important}
+#stage .tg120-stage-cinema:has(.tg120-presenter:not([hidden])) .tg120-stage-scene{display:none!important}
+#stage .tg120-stage-cinema:has(.tg120-presenter:not([hidden])) .tg120-stage-caption{flex:0 0 auto;max-width:95%;font-size:clamp(12px,1.6vw,19px)}
