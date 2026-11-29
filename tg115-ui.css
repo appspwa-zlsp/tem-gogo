@@ -84,3 +84,13 @@
 #tg75-battle-panel .tg121-secondary[open]>summary{margin-bottom:10px}
 #tg75-battle-panel .tg121-secondary button{margin:3px 0}
 #tg75-battle-panel .tg121-secondary .tg74-music-row{min-width:0}
+
+/* C120.22 — immediate, accessible feedback without changing visual identity. */
+#tg75-feedback:empty{display:none}
+#tg75-feedback:not(:empty){position:sticky;top:0;z-index:6;background:var(--tg-surface,#291b3b);padding:10px 12px;margin:0 0 8px;border:1px solid var(--tg-border,#9060ad);border-radius:10px;overflow-wrap:anywhere}
+#tg75-feedback[data-tone=success]{border-color:#6ebc91}
+#tg75-feedback[data-tone=error]{border-color:#e7a0a0}
+#tg75-feedback[data-tone=pending]::before,[data-tg120-pending=true]::before{content:"";display:inline-block;width:.8em;height:.8em;margin-right:.55em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:tg120-wait .75s linear infinite;vertical-align:middle}
+#tg75-battle-panel[data-tg120-working=true] #tg75-battle-content button:not([data-tg120-pending=true]){opacity:.6;pointer-events:none}
+@keyframes tg120-wait{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#tg75-feedback[data-tone=pending]::before,[data-tg120-pending=true]::before{animation:none}}
