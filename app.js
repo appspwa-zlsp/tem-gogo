@@ -4549,7 +4549,7 @@ function renderFullCatalog(){
       if(code.kind==='battle'){if(!window.TG115_UI?.enabled())throw Error('Convites da Batalha indisponíveis.');await window.TG115_UI.startInvite(code.token);return;}
       if(code.kind==='control'){
         if(window.TG120_DEVICE_UI?.enabled()&&state.user&&!isAnonymous(state.user)){await window.TG120_DEVICE_UI.offerScanned({festival_id:code.festival_id,token:code.token});return;}
-        const url=new URL('./',location.href);url.hash='tg120-control='+code.festival_id+'.'+code.token;location.assign(url.href);return;
+        const url=new URL('./',location.href);url.hash='tg120-control='+code.festival_id+'.'+code.token;history.replaceState(null,'',url.href);location.reload();return;
       }
       if(code.kind==='remote'){const url=new URL('./',location.href);url.searchParams.set('room',code.room);url.searchParams.set('remote','1');location.assign(url.href);}
     }catch{toast('Não foi possível abrir este convite. Confira sua conexão e a validade do QR.',true);}finally{qrRouting=false;}
@@ -4567,7 +4567,7 @@ function renderFullCatalog(){
     feedback.textContent='Abrindo câmera… Você também pode colar o link abaixo.';dlg.showModal();
     if(!navigator.mediaDevices?.getUserMedia){feedback.textContent='Câmera indisponível neste navegador. Cole o link ou o código da festa.';return;}
     let detector=null,decoder=null,frames=0,canvas=null,context=null;
-    try{if(typeof window.BarcodeDetector==='function'){const types=await window.BarcodeDetector.getSupportedFormats?.()||['qr_code'];if(types.includes('qr_code'))detector=new window.BarcodeDetector({formats:['qr_code']});}}catch{}
+    try{if(typeof window.BarcodeDetector==='function')detector=new window.BarcodeDetector({formats:['qr_code']});}catch{}
     if(!live())return;
     // Start loading fallback on demand; a failed native detection also uses it.
     const fallback=loadQrDecoder().then(fn=>{decoder=fn;return fn;}).catch(()=>null);
@@ -4582,7 +4582,7 @@ function renderFullCatalog(){
         try{
           if(video.readyState>=2&&video.videoWidth&&video.videoHeight){
             let values=[];frames++;
-            if(detector)try{values=(await detector.detect(video)).map(x=>x.rawValue);}catch{detector=null;}
+            if(detector){let timeout;try{const seen=await Promise.race([detector.detect(video),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('native timeout')),900);})]);values=seen.map(x=>x.rawValue);}catch{detector=null;}finally{clearTimeout(timeout);}}
             if(!live())return;
             if(!values.length&&decoder&&(!detector||frames%3===0)){
               if(!canvas){canvas=document.createElement('canvas');context=canvas.getContext('2d',{willReadFrequently:true});}
@@ -4763,7 +4763,7 @@ function renderFullCatalog(){
     }});
     $('tg124-choice-close')?.addEventListener('click',()=>$('tg124-choice-dialog')?.close());
     document.querySelectorAll('[data-scan-qr]').forEach(b=>b.addEventListener('click',startQrScan));
-    $('tg16-scan-close').addEventListener('click',closeQrScan);$('tg16-scan-manual').addEventListener('click',()=>{$('tg16-scan-link').focus();});$('tg16-scan-link-form').addEventListener('submit',submitScannedLink);window.addEventListener('pagehide',closeQrScan);document.addEventListener('visibilitychange',()=>{if(document.hidden&&$('tg16-scan-dialog').open)closeQrScan();});
+    $('tg16-scan-close').addEventListener('click',closeQrScan);$('tg16-scan-manual')?.addEventListener('click',()=>{$('tg16-scan-link').focus();});$('tg16-scan-link-form').addEventListener('submit',submitScannedLink);window.addEventListener('pagehide',closeQrScan);document.addEventListener('visibilitychange',()=>{if(document.hidden&&$('tg16-scan-dialog').open)closeQrScan();});
     $('tg16-scan-dialog').addEventListener('close',()=>{if(!$('tg16-scan-dialog').open)closeQrScan();});
     $('account-password-open').addEventListener('click',()=>openPasswordDialog());
     $('tg16-password-close').addEventListener('click',()=>$('tg16-password-dialog').close());
