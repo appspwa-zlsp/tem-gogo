@@ -487,7 +487,7 @@
   let tgPhoneDismissed=null;
   function tgPhoneCallKey(){const pre=state.guestPreflightSong,playing=state.songs.find(s=>s.status==='playing'&&isSinger(s,state.user?.id));return pre?{song:pre.id,token:pre.token}:playing?{song:playing.id,token:null}:null;}
   function tgPhoneCallDismissed(){const k=tgPhoneCallKey(),d=tgPhoneDismissed;return !!(k&&d&&d.room===state.room?.id&&d.uid===state.user?.id&&d.song===k.song&&(!k.token||k.token===d.token));}
-  function tgPhoneEscapePaint(){const phone=isPhoneSingerRole()&&!!state.room;for(const b of document.querySelectorAll('[data-tg-mic-close]'))b.hidden=!phone;const resume=$('tg-phone-mic-resume');if(resume)resume.hidden=!phone||!tgPhoneCallDismissed()||state.emergencyBlocked;}
+  function tgPhoneEscapePaint(){const locked=isPhoneSingerRole()&&!!state.room&&!!tgPhoneCallKey()&&!tgPhoneCallDismissed();for(const b of document.querySelectorAll('[data-tg-mic-close]'))b.hidden=!locked;}
   function tgPhoneCloseMic(){
     if(!isPhoneSingerRole()||!state.room)return;
     const k=tgPhoneCallKey();if(k)tgPhoneDismissed={...k,room:state.room.id,uid:state.user?.id};
@@ -537,7 +537,7 @@
     const panel=$('tg18-remote-mic');if(!panel||state.role!=='remote')return;
     updateMicPersona();
     const playing=state.songs.find(s=>s.status==='playing'&&isSinger(s,state.user?.id));
-    const called=callActive()&&Boolean(state.guestPreflightSong);
+    tgPhoneEscapePaint();const called=callActive()&&Boolean(state.guestPreflightSong);
     const active=callActive()&&Boolean(playing);
     const controlTab=$('tg19-tab-control');
     const music=$('tg18-remote-music');if(music){music.hidden=called||active;music.disabled=called||active||state.emergencyBlocked;}
@@ -1137,7 +1137,7 @@
   }
   function renderGuestCallVisibility(){
     if(state.role!=='guest')return;
-    const called=callActive();
+    const called=callActive();tgPhoneEscapePaint();
     if(tg120Room())tg120PhoneNav();
     $('mobile-tab-mic').hidden=!called;
     $('tg16-mic-shortcut').hidden=!called;
@@ -5106,8 +5106,6 @@ function renderFullCatalog(){
     $('invite-continue').addEventListener('click',()=>showGuestEntry(state.inviteRoom));
     $('hub-join-room').addEventListener('click',()=>void switchToInvitation(''));
     for(const b of document.querySelectorAll('[data-tg-mic-close]'))b.addEventListener('click',tgPhoneCloseMic);
-    $('tg-phone-mic-resume')?.addEventListener('click',()=>{if(!isPhoneSingerRole()||!state.room||state.emergencyBlocked)return;tgPhoneDismissed=null;renderGuestPreflight();renderRemoteMic();if(state.role==='guest')switchMobileTab('mic',false);else switchRemoteTab('singing');tgPhoneEscapePaint();});
-    $('tg-phone-local-exit')?.addEventListener('click',()=>{if(!isPhoneSingerRole()||!state.room)return;tgPhoneCloseMic();localStorage.removeItem('tem-gogo-pending-room');localStorage.removeItem('tem-gogo-pending-remote');sessionStorage.removeItem('tg20-auth-return-room');location.replace(new URL('./',location.href).href);});
     $('guest-switch').addEventListener('click',goToMyRooms);
     $('stage-switch').addEventListener('click',goToMyRooms);
     $('copy-room-invite').addEventListener('click',async()=>{

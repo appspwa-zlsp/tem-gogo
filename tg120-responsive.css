@@ -285,11 +285,9 @@ body[data-tg133-battle=yes] #stage .tg120-stage-scene .tg120-official-bracket{ma
 #tg-festival-recovery button{min-height:44px;white-space:normal;border-radius:12px;padding:10px 14px;background:#743ba5;color:#fff;border:1px solid #c8a0ed;font-weight:700}
 #tg-festival-recovery button:disabled{opacity:.45;cursor:not-allowed}
 
-/* F06E: local microphone escape does not depend on a server write. */
+/* F06I: local emergency exit only on the locked microphone / call card. */
 #mic-card,.tg18-remote-mic-inner,.tg18-turn-card{position:relative}
-.tg-mic-close{position:absolute!important;top:8px;right:8px;z-index:10;min-width:44px;min-height:44px;border-radius:50%;background:#251a36!important;color:#fff!important;border:1px solid #d2b2ef;font-size:20px;cursor:pointer}
-.tg-mic-close[hidden],#tg-phone-mic-resume[hidden]{display:none!important}
-.tg-phone-escape{display:none;position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));right:10px;z-index:9999;gap:6px;flex-wrap:wrap;max-width:calc(100vw - 20px)}
-body[data-current-view=guest] .tg-phone-escape,body[data-current-view=tg18-remote] .tg-phone-escape{display:flex}
-.tg-phone-escape button{min-height:44px;padding:7px 11px;border-radius:10px;background:#251a36;color:#fff;border:1px solid #be9ddd;font-size:12px;font-weight:700}
-body.tg103-mic-focus .tg-phone-escape,body.tg103-remote-mic-focus .tg-phone-escape{bottom:calc(10px + env(safe-area-inset-bottom))}
+#mic-card>.tg-mic-close,.tg18-remote-mic-inner>.tg-mic-close,.tg18-turn-card>.tg-mic-close{position:absolute!important;top:8px;right:8px;z-index:10;display:grid!important;place-items:center;width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;padding:0!important;border:4px solid transparent!important;border-radius:50%!important;background:#ce3048!important;background-clip:padding-box!important;color:#fff!important;font-size:18px!important;font-weight:800;line-height:1!important;box-shadow:none!important;cursor:pointer}
+#mic-card>.tg-mic-close[hidden],.tg18-remote-mic-inner>.tg-mic-close[hidden],.tg18-turn-card>.tg-mic-close[hidden]{display:none!important}
+.tg-mic-close:focus-visible{outline:2px solid #fff;outline-offset:1px}
+#mic-card:has(>.tg-mic-close:not([hidden]))>.tg123-mic-persona,.tg18-remote-mic-inner:has(>.tg-mic-close:not([hidden]))>.tg123-mic-persona{padding-right:44px;box-sizing:border-box}
