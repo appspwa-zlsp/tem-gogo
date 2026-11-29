@@ -167,7 +167,7 @@
     if(windows.length===1){
       if(!production)return;const w=windows[0];
       if(w.state==='open'&&Number.isFinite(Date.parse(w.deadline_at))&&Date.now()>=Date.parse(w.deadline_at)){action='finalize_due';p={window_id:w.id};}
-      else if(w.state==='closed'){if(tgFestivalClosedAt?.id!==w.id)tgFestivalClosedAt={id:w.id,at:Date.now()};if(Date.now()-tgFestivalClosedAt.at<11000||window.TG120_STAGE_SHOW?.isSpeaking?.())return;action='commit_result';p={window_id:w.id};}
+      else if(w.state==='closed'){if(tgFestivalClosedAt?.id!==w.id)tgFestivalClosedAt={id:w.id,at:Date.now()};if(Date.now()-tgFestivalClosedAt.at<11000||window.TG120_STAGE_SHOW?.isCuePending?.())return;action='commit_result';p={window_id:w.id};}
       else return;key=action+':'+w.id;
     }else if(production&&captured.length===1){
       const m=captured[0],b=bindings.find(b=>b.match_id===m.id&&b.attempt_no===m.attempt_no&&b.state==='captured'&&b.room_id===t.room_id);
@@ -233,7 +233,7 @@
     try{
       const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve({error:'timeout'}),4500);});
       const read=name=>Promise.race([Promise.resolve().then(()=>c.rpc(name,{p_festival:t.festival_id})).catch(()=>({error:'unavailable'})),timeout]);
-      const showPending=read('tg120_show_state'),workspace=await read('tg30_battle_workspace');
+      const showPending=state.role==='host'&&(state.currentSong||state.room?.current_song_id)&&!state.finishing?Promise.resolve({error:'playing'}):read('tg120_show_state'),workspace=await read('tg30_battle_workspace');
       if(!same()||workspace?.error)return;
       const s=workspace.data;if(s?.workspace_version!==1||s?.festival?.id!==t.festival_id)return;
       // A valid ballot is independent of the optional cinematic display read.
@@ -1191,15 +1191,13 @@
     if(recadoShowing){toast('Aguarde o recado do intervalo terminar.',true);return;}
     if(state.currentSong){toast('Finalize ou pule a música atual antes de preparar a próxima.',true);return;}
     if(state.preflight?.song.id===song.id){renderPreflightHost();return;}
-    // Let the official opening/call finish before the microphone preflight.
-    const showLayer=window.TG120_STAGE_SHOW,divaStudio=window.TG74_DIVA_STUDIO;
-    if(tg120Room()&&divaStudio?.getAuto()===true&&divaStudio.isUnlocked()&&divaStudio.getVolume()>0){
-      if(tgFestivalCueWait)return;const ticket={},scope=tg07Scope();tgFestivalCueWait=ticket;
-      try{
-        const t=tg120Current(),v=tg133Model;if(t&&v?.model&&tg07Current(v.scope)&&v.g===t.generation&&Date.now()-v.at<=8000)await showLayer?.refresh({model:v.model,workspace:v.workspace});
-        if(showLayer?.isCuePending?.()){showDivaBubble('A Diva está apresentando o Festival. Prepare-se!','🎤');const limit=Date.now()+14000;while(tgFestivalCueWait===ticket&&tg07Current(scope)&&!state.emergencyBlocked&&showLayer.isCuePending()&&Date.now()<limit)await wait(150);}
-        if(tgFestivalCueWait!==ticket||!tg07Current(scope)||state.emergencyBlocked||state.currentSong||state.preflight)return;
-      }finally{if(tgFestivalCueWait===ticket)tgFestivalCueWait=null;}
+    // Defer until narration and the visual reveal have actually completed.
+    if(tg120Room()){
+      const t=tg120Current(),v=tg133Model,showLayer=window.TG120_STAGE_SHOW;
+      if(!t||!v?.model||!tg07Current(v.scope)||v.g!==t.generation||Date.now()-v.at>8000)return;
+      await showLayer?.refresh({model:v.model,workspace:v.workspace});
+      if(showLayer?.isCuePending?.()||window.TG74_DIVA_STUDIO?.isBusy?.())return;
+      if(state.emergencyBlocked||state.currentSong||state.preflight||!tg120Current())return;
     }
     window.TG120_STAGE_SHOW?.clear();tg105Pause();window.TG74_DIVA_STUDIO?.stop(); // não sobrepor convocação da Diva ou microfones
     clearHostPreflight();
@@ -1217,7 +1215,7 @@
   }
   async function startPreparedSong(override=false){
     if(state.emergencyBlocked||tg108Transition||!tg108Safe())return;
-    const pre=state.preflight,scope=tg07Scope();if(!pre||pre.starting)return;
+    const pre=state.preflight,scope=tg07Scope();if(!pre||pre.starting)return;if(tg120Room()&&(window.TG120_STAGE_SHOW?.isCuePending?.()||window.TG74_DIVA_STUDIO?.isBusy?.())){showDivaBubble('Aguarde a Diva terminar a chamada.','🎤');return;}
     const singers=songSingers(pre.song);
     const ready=singers.every(uid=>{const s=pre.statuses.get(uid);return s?.ready&&s?.mic&&Date.now()-s.at<25000;});
     if(!ready&&!override){toast('Aguarde o microfone e a confirmação de todas as pessoas.',true);return;}
@@ -3512,6 +3510,7 @@
     if(!song||state.role!=='host'||state.finishing||!tg120Display())return;
     const scope=tg07Scope(),generation=state.emergencyGeneration??null;
     if(state.startingSong)return;
+    if(tg120Room()&&(window.TG120_STAGE_SHOW?.isCuePending?.()||window.TG74_DIVA_STUDIO?.isBusy?.()))return;
     window.TG120_STAGE_SHOW?.clear();tg105Pause();const startTicket={};state.startingSong=startTicket;window.TG75_BATTLE_PANEL?.stopShowAudio?.();window.TG74_DIVA_STUDIO?.stop();
     try {
       // Valide ANTES de remover a música anterior da tela ou marcar a nova como em reprodução.
@@ -4541,7 +4540,7 @@ function renderFullCatalog(){
       if(!tg108Safe()){tg23Suspend('Validade do palco não confirmada. Entre novamente.','connection');return;}
       if(tg18Recognition&&(isMyTurn()||callActive()))tg18AbortDictation();
       window.TG74_DIVA_STUDIO?.guard();window.TG75_BATTLE_PANEL?.guardShowAudio?.();
-      tg105Tick();sampleAudio();cycles++;if(cycles%7===0)tgFestivalCallTick();if(cycles%7===0&&tg120Room()&&state.role==='host')tgFestivalStartTick();if(cycles%35===0)tg102WakeTick();
+      sampleAudio();cycles++;if(cycles%4===0)tg105Tick();if(cycles%7===0)tgFestivalCallTick();if(cycles%7===0&&tg120Room()&&state.role==='host')tgFestivalStartTick();if(cycles%35===0)tg102WakeTick();
       if(cycles%72===0&&isPhoneSingerRole()&&state.guestPreflightSong)void notifyPreflightGuest();
       if(cycles%36===0&&state.role==='host'&&state.preflight)renderPreflightHost();
       if(cycles%7===0){tg94PaintBis();updateVideoProgress();if(tg120Room())tg133Paint();if(state.role==='host')renderMics();else {tg90PaintPhone();if(state.role==='guest'){tg132Paint();tg131AskRoster();if(tg131Classic()&&callActive()&&!tg120QueueWrite&&$('catalog-dialog')?.open){if($('tg124-choice-dialog')?.open)$('tg124-choice-dialog').close();$('catalog-dialog').close();}}}}
@@ -5632,7 +5631,7 @@ function renderFullCatalog(){
           tg23Suspend('Houve uma mudança de segurança enquanto este aparelho estava conectado. Entre novamente no palco para receber somente os comandos atuais.');return false;
         }
         state.emergencyGeneration=generation;
-        if(attempt===1){if(!await tg134ConfirmIdle(scope)||!tg07Current(scope)||tg23Pending!==ticket||state.emergencyLatch||tg108EndInFlight())throw Error('Palco mudou durante a verificação.');}
+        if(attempt===1&&!tg120Room()){if(!await tg134ConfirmIdle(scope)||!tg07Current(scope)||tg23Pending!==ticket||state.emergencyLatch||tg108EndInFlight())throw Error('Palco mudou durante a verificação.');}
         if(!await tg108Gate(scope,initial)||!tg07Current(scope)||tg108EndInFlight())return false;
         if(!await tg120Refresh(scope)||!tg07Current(scope))return false;
         if(state.emergencyLatch||tg23Pending!==ticket||state.emergencyClosing)return false;
@@ -5640,6 +5639,7 @@ function renderFullCatalog(){
         state.emergencyBlocked=false;if(attempt===1){tg134FirstFailure='';setSyncStatus(state.realtimeOk?'live':'fallback');}tg114Guard();if(tg120Room()){void tg120PhoneTick();if(state.role==='host')void tg133Sync(tg120Current());}return true;
       }catch(error){
         if(!tg07Current(scope)||tg23Pending!==ticket||tg108EndInFlight())return false;
+        if(attempt===0&&tg120Room()&&tg134Transient(error)&&navigator.onLine!==false&&tg120Current()&&!state.emergencyBlocked){await wait(350);if(tg07Current(scope)&&tg23Pending===ticket&&tg120Current())continue;}
         if(tg134Transient(error)&&tgFestivalSoftDisconnect())return false;
         if(attempt===0&&tg134Transient(error)&&tg134Idle()){
           state.emergencyBlocked=true;tg105Pause();window.TG120_STAGE_SHOW?.clear();window.TG75_BATTLE_PANEL?.stopShowAudio?.();window.TG74_DIVA_STUDIO?.stop();setSyncStatus('sync');

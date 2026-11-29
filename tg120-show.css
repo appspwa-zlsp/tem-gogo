@@ -8,3 +8,15 @@
 .tg120-stage-cinema .tg120-hit{padding:12px;color:#ffe3a5}.tg120-stage-cinema .tg120-podium{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}.tg120-stage-cinema .tg120-podium>div{padding:18px;border-radius:14px;background:#42225e;display:grid;gap:8px}.tg120-stage-cinema .tg120-podium b{font-size:2rem}
 .tg120-official-bracket{max-width:100%;overflow:auto;margin:12px auto}.tg120-official-bracket svg{width:100%;min-width:280px;height:auto;max-height:50vh}.tg120-stage-caption:empty{display:none}.tg120-stage-caption{padding:8px 14px;background:#231331;border:1px solid #c58bff;border-radius:14px;margin:8px 0 0}
 @keyframes tg120-scene-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}@media(prefers-reduced-motion:reduce){.tg120-stage-cinema .tg120-stage-scene{animation:none}}
+/* F06H — reveal the contenders and song in sequence. */
+.tg120-stage-cinema[data-ready=true]{background:radial-gradient(ellipse at 15% 45%,#57308a 0,transparent 46%),radial-gradient(ellipse at 85% 45%,#173c77 0,transparent 46%),linear-gradient(145deg,#11091e,#231337);border:1px solid #ac76e4}
+.tg120-stage-cinema[data-ready=true] .tg120-fighter{flex:1;max-width:42%;transition:opacity .45s,transform .45s;min-width:0}
+.tg120-stage-cinema[data-ready=true] .tg120-fighter img,.tg120-stage-cinema[data-ready=true] .tg120-avatar{border-color:#f5ce7a;box-shadow:0 0 22px #b46cff77}
+.tg120-stage-cinema[data-ready=true] .tg120-versus>b{transition:opacity .4s,transform .4s}
+.tg120-stage-cinema[data-ready=true] .tg120-hit{transition:opacity .45s,transform .45s;border:1px solid #a17bbb88;border-radius:12px;padding:9px 18px!important;background:#20102f;max-width:90%!important}
+.tg120-stage-cinema[data-ready=true][data-reveal="0"] .tg120-fighter,.tg120-stage-cinema[data-ready=true][data-reveal="0"] .tg120-versus>b,.tg120-stage-cinema[data-ready=true][data-reveal="1"] .tg120-fighter:last-child:not(:only-child),.tg120-stage-cinema[data-ready=true][data-reveal="1"] .tg120-versus>b,.tg120-stage-cinema[data-ready=true]:not([data-reveal="3"]) .tg120-hit{opacity:0;transform:translateY(10px)}
+.tg120-stage-cinema[data-ready=true] .tg120-stage-caption{font-size:clamp(11px,1.45vw,17px);max-width:90%;line-height:1.35}
+@media(prefers-reduced-motion:reduce){.tg120-stage-cinema[data-ready=true] *{transition:none!important;transform:none!important}}
+
+/* Do not spoil the reveal in the TV's parallel status rail. */
+body[data-tg-festival-reveal="0"] #tg133-stage :is(.tg133-now,.tg133-cast,.tg133-hit,.tg133-order),body[data-tg-festival-reveal="1"] #tg133-stage :is(.tg133-now,.tg133-cast,.tg133-hit,.tg133-order),body[data-tg-festival-reveal="2"] #tg133-stage :is(.tg133-hit,.tg133-slot small),body[data-tg-festival-reveal]:not([data-tg-festival-reveal="3"]) #stage #now-title{visibility:hidden!important}
